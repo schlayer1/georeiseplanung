@@ -11,6 +11,7 @@ import {
   HelpCircle,
   LogOut,
   Map as MapIcon,
+  Presentation,
   RefreshCw,
   Save,
   Wallet,
@@ -28,6 +29,7 @@ import {
 import { InteractiveRouteMap } from './components/map/InteractiveRouteMap';
 import { OverviewRealismScreen } from './components/overview/OverviewRealismScreen';
 import { ThreeWeekPlannerScreen } from './components/planner/ThreeWeekPlannerScreen';
+import { PresentationModeModal } from './components/presentation/PresentationModeModal';
 import { ResearchShelfScreen } from './components/research/ResearchShelfScreen';
 import { TeacherDashboardScreen } from './components/teacher/TeacherDashboardScreen';
 import { KitButton, KitModal } from './components/ui/Primitives';
@@ -74,6 +76,7 @@ export function App() {
   const [auth, setAuth] = useState<AuthSession>(() => loadAuthSession());
   const [showWelcomeBeforeLogin, setShowWelcomeBeforeLogin] = useState<boolean>(true);
   const [helpModalOpen, setHelpModalOpen] = useState(false);
+  const [presentationOpen, setPresentationOpen] = useState(false);
 
   const [activeScreen, setActiveScreen] = useState<StudentScreen>('overview');
   const [project, setProject] = useState<TripProject | null>(() => {
@@ -180,6 +183,7 @@ export function App() {
     setAuth(cleared);
     setProject(null);
     setInspectedProject(null);
+    setPresentationOpen(false);
     setShowWelcomeBeforeLogin(false);
   };
 
@@ -229,89 +233,120 @@ export function App() {
     ];
 
     return (
-      <AppShellStarter
-        appName="Weltentdecker 6"
-        appSubtitle="Lehrkraft-Auswertung"
-        breadcrumb="HEIMBÜRGESCHULE KAHLA · GEOGRAFIE 6"
-        pageTitle={
-          inspectedProject
-            ? `Reise-Dossier: ${inspectedProject.studentName} (${inspectedProject.studentCode})`
-            : 'Klassen-Übersicht & Kürzel'
-        }
-        pageSubtitle="Schüler-Reisepläne live aus der Cloud sichten, Kürzel kopieren und PDF-Dossiers drucken."
-        activeId={inspectedProject ? 'teacher-inspect' : 'teacher-list'}
-        onNavigate={(id) => {
-          if (id === 'teacher-list') setInspectedProject(null);
-        }}
-        navItems={teacherNav}
-        user={{ name: 'Lehrkraft', role: 'Geografie Klasse 6', initials: 'LK' }}
-        toasts={toasts}
-        onDismissToast={(id) => setToasts((p) => p.filter((t) => t.id !== id))}
-        headerActions={
-          <div className="flex flex-wrap items-center gap-2">
-            <KitButton
-              variant="secondary"
-              size="sm"
-              disabled={teacherLoading}
-              onClick={async () => {
-                setTeacherLoading(true);
-                const { projects, cloudAvailable } = await fetchAllTripsForTeacher();
-                setAllProjectsMap(projects);
-                setSyncState(cloudAvailable ? 'synced' : 'offline');
-                setTeacherLoading(false);
-                pushToast(
-                  cloudAvailable ? 'Klassenstände aktualisiert' : 'Nur lokaler Stand verfügbar',
-                  cloudAvailable ? 'teal' : 'amber'
-                );
-              }}
-            >
-              <RefreshCw className={`w-4 h-4 ${teacherLoading ? 'animate-spin' : ''}`} />
-              <span>Aktualisieren</span>
-            </KitButton>
-            {inspectedProject && (
+      <>
+        <AppShellStarter
+          appName="Weltentdecker 6"
+          appSubtitle="Lehrkraft-Auswertung"
+          breadcrumb="HEIMBÜRGESCHULE KAHLA · GEOGRAFIE 6"
+          pageTitle={
+            inspectedProject
+              ? `Reise-Dossier: ${inspectedProject.studentName} (${inspectedProject.studentCode})`
+              : 'Klassen-Übersicht & Kürzel'
+          }
+          pageSubtitle="Schüler-Reisepläne live aus der Cloud sichten, Feedback geben und PDF-Dossiers drucken."
+          activeId={inspectedProject ? 'teacher-inspect' : 'teacher-list'}
+          onNavigate={(id) => {
+            if (id === 'teacher-list') setInspectedProject(null);
+          }}
+          navItems={teacherNav}
+          user={{ name: 'Lehrkraft', role: 'Geografie Klasse 6', initials: 'LK' }}
+          toasts={toasts}
+          onDismissToast={(id) => setToasts((p) => p.filter((t) => t.id !== id))}
+          headerActions={
+            <div className="flex flex-wrap items-center gap-2">
               <KitButton
                 variant="secondary"
                 size="sm"
-                onClick={() => setInspectedProject(null)}
+                disabled={teacherLoading}
+                onClick={async () => {
+                  setTeacherLoading(true);
+                  const { projects, cloudAvailable } = await fetchAllTripsForTeacher();
+                  setAllProjectsMap(projects);
+                  setSyncState(cloudAvailable ? 'synced' : 'offline');
+                  setTeacherLoading(false);
+                  pushToast(
+                    cloudAvailable ? 'Klassenstände aktualisiert' : 'Nur lokaler Stand verfügbar',
+                    cloudAvailable ? 'teal' : 'amber'
+                  );
+                }}
               >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Zurück zur Liste</span>
+                <RefreshCw className={`w-4 h-4 ${teacherLoading ? 'animate-spin' : ''}`} />
+                <span>Aktualisieren</span>
               </KitButton>
-            )}
-            <KitButton variant="dark" size="sm" onClick={handleLogout}>
-              <LogOut className="w-4 h-4" />
-              <span>Abmelden</span>
-            </KitButton>
-          </div>
-        }
-      >
-        {inspectedProject ? (
-          <PrintDossierScreen project={inspectedProject} onNotify={pushToast} />
-        ) : (
-          <TeacherDashboardScreen
-            projects={projectList}
-            onImportProjects={async (loaded) => {
-              const merged = { ...allProjectsMap };
-              for (const item of loaded) {
-                merged[item.studentCode] = item;
-                await saveTripToCloud(item);
-              }
-              saveAllStoredProjects(merged);
-              setAllProjectsMap(merged);
-              pushToast(`${loaded.length} Projekt(e) importiert`, 'teal');
-            }}
-            onInspectProject={(p) => setInspectedProject(p)}
-            onDeleteProject={async (code) => {
-              const next = { ...allProjectsMap };
-              delete next[code];
-              saveAllStoredProjects(next);
-              setAllProjectsMap(next);
-              await deleteTripFromCloud(code);
-              pushToast(`Eintrag ${code} entfernt`, 'amber');
-            }}
+              {inspectedProject && (
+                <KitButton
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setInspectedProject(null)}
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Zurück zur Liste</span>
+                </KitButton>
+              )}
+              <KitButton variant="dark" size="sm" onClick={handleLogout}>
+                <LogOut className="w-4 h-4" />
+                <span>Abmelden</span>
+              </KitButton>
+            </div>
+          }
+        >
+          {inspectedProject ? (
+            <PrintDossierScreen
+              project={inspectedProject}
+              onNotify={pushToast}
+              onOpenPresentation={() => setPresentationOpen(true)}
+            />
+          ) : (
+            <TeacherDashboardScreen
+              projects={projectList}
+              onImportProjects={async (loaded) => {
+                const merged = { ...allProjectsMap };
+                for (const item of loaded) {
+                  merged[item.studentCode] = item;
+                  await saveTripToCloud(item);
+                }
+                saveAllStoredProjects(merged);
+                setAllProjectsMap(merged);
+                pushToast(`${loaded.length} Projekt(e) importiert`, 'teal');
+              }}
+              onInspectProject={(p) => setInspectedProject(p)}
+              onDeleteProject={async (code) => {
+                const next = { ...allProjectsMap };
+                delete next[code];
+                saveAllStoredProjects(next);
+                setAllProjectsMap(next);
+                await deleteTripFromCloud(code);
+                pushToast(`Eintrag ${code} entfernt`, 'amber');
+              }}
+              onSaveFeedback={async (code, feedback) => {
+                const target = allProjectsMap[code];
+                if (!target) return;
+                const updated: TripProject = {
+                  ...target,
+                  teacherFeedback: feedback,
+                  teacherFeedbackAt: feedback ? new Date().toISOString() : '',
+                };
+                const saved = saveProject(updated);
+                setAllProjectsMap((prev) => ({ ...prev, [code]: saved }));
+                setInspectedProject((prev) => (prev?.studentCode === code ? saved : prev));
+                const cloudOk = await saveTripToCloud(saved);
+                pushToast(
+                  cloudOk ? `Feedback für ${code} gespeichert` : `Feedback lokal für ${code} gespeichert`,
+                  cloudOk ? 'teal' : 'amber'
+                );
+              }}
+            />
+          )}
+        </AppShellStarter>
+
+        {inspectedProject && (
+          <PresentationModeModal
+            isOpen={presentationOpen}
+            onClose={() => setPresentationOpen(false)}
+            project={inspectedProject}
           />
         )}
-      </AppShellStarter>
+      </>
     );
   }
 
@@ -455,7 +490,9 @@ export function App() {
         statusItems={statusItems}
         searchItems={searchItems}
         user={{
-          name: project.studentName,
+          name: project.partnerName
+            ? `${project.studentName} & ${project.partnerName}`
+            : project.studentName,
           role: `Klasse ${project.className} · ${project.studentCode}`,
           initials,
         }}
@@ -486,6 +523,15 @@ export function App() {
                   : 'Lokal gespeichert'}
               </span>
             </span>
+
+            <KitButton
+              variant="action"
+              size="sm"
+              onClick={() => setPresentationOpen(true)}
+            >
+              <Presentation className="w-4 h-4" />
+              <span>Präsentation</span>
+            </KitButton>
 
             <KitButton
               variant="secondary"
@@ -520,6 +566,7 @@ export function App() {
             project={project}
             onUpdateProjectMeta={(patch) => commitProject({ ...project, ...patch })}
             onNavigate={(tab) => setActiveScreen(tab as StudentScreen)}
+            onOpenPresentation={() => setPresentationOpen(true)}
           />
         )}
 
@@ -562,6 +609,7 @@ export function App() {
                 ...cardData,
                 id: `card-${Date.now()}`,
                 addedToBudget: false,
+                addedToPlanner: false,
                 createdAt: new Date().toISOString(),
               };
               commitProject({
@@ -598,6 +646,29 @@ export function App() {
                 ),
               });
               pushToast(`„${card.title}“ ins Kassenbuch übernommen`, 'teal');
+            }}
+            onPromoteToPlanner={(card, targetDay) => {
+              const newAct: DayActivity = {
+                id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                title: card.title,
+                timeOfDay: 'Ganztags',
+                notes: card.notes || card.sourceUrl || '',
+                estimatedCostEur: card.estimatedPriceEur,
+              };
+              commitProject({
+                ...project,
+                days: project.days.map((d) =>
+                  d.dayNumber === targetDay
+                    ? { ...d, activities: [...d.activities, newAct] }
+                    : d
+                ),
+                researchCards: project.researchCards.map((c) =>
+                  c.id === card.id
+                    ? { ...c, addedToPlanner: true, assignedDay: targetDay }
+                    : c
+                ),
+              });
+              pushToast(`„${card.title}“ in Tag ${targetDay} gelegt`, 'teal');
             }}
           />
         )}
@@ -688,6 +759,7 @@ export function App() {
               commitProject(imported);
             }}
             onNotify={pushToast}
+            onOpenPresentation={() => setPresentationOpen(true)}
           />
         )}
       </AppShellStarter>
@@ -700,6 +772,12 @@ export function App() {
       >
         <WelcomeScreen isModalOverlay onStart={() => setHelpModalOpen(false)} />
       </KitModal>
+
+      <PresentationModeModal
+        isOpen={presentationOpen}
+        onClose={() => setPresentationOpen(false)}
+        project={project}
+      />
     </>
   );
 }

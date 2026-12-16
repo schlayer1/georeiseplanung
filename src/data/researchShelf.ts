@@ -152,3 +152,65 @@ export const OFFLINE_PLACE_PRESETS: QuickPlacePreset[] = [
   { name: 'Kapstadt', country: 'Südafrika', lat: -33.9249, lng: 18.4241 },
   { name: 'Sydney', country: 'Australien', lat: -33.8688, lng: 151.2093 },
 ];
+
+export interface PriceCompassRow {
+  area: string;
+  examples: string;
+  typicalRange: string;
+  grade6Note: string;
+}
+
+/**
+ * Größenordnungs-Kompass für Klasse 6: hilft beim Einschätzen, ob ein recherchierter
+ * Preis realistisch ist (auch nützlich, wenn Buchungsportale im Schul-WLAN blockiert sind).
+ */
+export const PRICE_COMPASS_ROWS: PriceCompassRow[] = [
+  {
+    area: 'An- & Abreise (pro Person, hin & zurück)',
+    examples: 'ICE-Sparpreis Deutschland · Europa-Flug · Fernstrecke (USA/Asien)',
+    typicalRange: '60–180 € · 120–380 € · 650–1.250 €',
+    grade6Note: 'Immer mal 4 Personen rechnen und Gepäckkosten beim Flug mitprüfen!',
+  },
+  {
+    area: 'Unterkunft (alle 4 zusammen, pro Nacht)',
+    examples: 'Campingplatz · Jugendherberge (4-Bett) · Ferienwohnung · Mittelklasse-Hotel',
+    typicalRange: '35–70 € · 95–170 € · 110–220 € · 160–320 €',
+    grade6Note: '20 Nächte × Preis pro Nacht! Ferienwohnungen mit Küche sparen Geld beim Essen.',
+  },
+  {
+    area: 'Verpflegung (pro Person & Tag)',
+    examples: 'Selbst kochen + Picknick · Mix aus Supermarkt & Imbiss · Täglich Restaurant',
+    typicalRange: '10–16 € · 18–30 € · 40–65 €',
+    grade6Note: 'Bei 4 Personen × 21 Tagen (= 84 Personentage) macht das 1.000 € bis 3.000 € aus!',
+  },
+  {
+    area: 'Transport vor Ort (für alle 4, pro Woche)',
+    examples: 'Stadt-ÖPNV Wochenkarte · Regionalzüge · Mietwagen inkl. Sprit',
+    typicalRange: '60–140 € · 120–260 € · 280–520 €',
+    grade6Note: 'Familien- oder Kindertickets sind im Nahverkehr oft stark ermäßigt.',
+  },
+  {
+    area: 'Unternehmungen & Eintritte (pro Person)',
+    examples: 'Strand / Wanderung · Museum / Burg · Bootstour / Freizeitpark',
+    typicalRange: '0 € · 6–18 € · 25–75 €',
+    grade6Note: 'Teure Parks mit kostenlosen Naturtagen abwechseln hält das Budget im Gleichgewicht.',
+  },
+];
+
+export interface CurrencyPreset {
+  code: string;
+  label: string;
+  eurPerUnit: number;
+}
+
+export const CURRENCY_PRESETS: CurrencyPreset[] = [
+  { code: 'USD', label: 'US-Dollar (USD)', eurPerUnit: 0.92 },
+  { code: 'GBP', label: 'Britisches Pfund (GBP)', eurPerUnit: 1.18 },
+  { code: 'CHF', label: 'Schweizer Franken (CHF)', eurPerUnit: 1.05 },
+  { code: 'SEK', label: 'Schwedische Krone (SEK)', eurPerUnit: 0.088 },
+  { code: 'NOK', label: 'Norwegische Krone (NOK)', eurPerUnit: 0.085 },
+  { code: 'DKK', label: 'Dänische Krone (DKK)', eurPerUnit: 0.134 },
+  { code: 'JPY', label: 'Japanischer Yen (JPY)', eurPerUnit: 0.0062 },
+  { code: 'THB', label: 'Thailändischer Baht (THB)', eurPerUnit: 0.027 },
+];
+

@@ -9,7 +9,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { DayActivity, TripDay, TripStop } from '../../types/trip';
+import { DAY_TYPE_OPTIONS, DayActivity, DayType, TripDay, TripStop } from '../../types/trip';
 import { KitButton, SegmentedControl, StatusPill } from '../ui/Primitives';
 
 interface ThreeWeekPlannerScreenProps {
@@ -152,6 +152,31 @@ export const ThreeWeekPlannerScreen: React.FC<ThreeWeekPlannerScreenProps> = ({
                       ))}
                     </select>
                   )}
+                </div>
+
+                {/* Tages-Typ-Chips (Strukturhilfe) */}
+                <div className="flex flex-wrap gap-1">
+                  {DAY_TYPE_OPTIONS.map((typeOption: DayType) => {
+                    const active = day.dayType === typeOption;
+                    return (
+                      <button
+                        key={typeOption}
+                        type="button"
+                        onClick={() =>
+                          onUpdateDay(day.dayNumber, {
+                            dayType: active ? undefined : typeOption,
+                          })
+                        }
+                        className={`min-h-[28px] px-2 rounded-full text-[10px] font-semibold transition cursor-pointer ${
+                          active
+                            ? 'bg-hbs-blue text-white shadow-xs'
+                            : 'bg-hbs-blue-soft/70 text-hbs-slate-muted hover:text-hbs-slate-dark hover:bg-hbs-blue-soft'
+                        }`}
+                      >
+                        {typeOption}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {/* Verkehrsmittel */}

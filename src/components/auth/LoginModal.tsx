@@ -42,6 +42,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const [tab, setTab] = useState<LoginTab>('existing');
   const [existingCode, setExistingCode] = useState('');
   const [fullName, setFullName] = useState('');
+  const [partnerName, setPartnerName] = useState('');
   const [className, setClassName] = useState('6a');
   const [teacherPasscode, setTeacherPasscode] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -91,6 +92,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       const fresh = createBlankProject({
         studentCode: code,
         studentName: fullName.trim(),
+        partnerName: partnerName.trim(),
         className: className.trim() || '6a',
       });
       fresh.createdAt = nowIso;
@@ -284,6 +286,23 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   <option value="6d">6d</option>
                 </select>
               </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="student-partner-input"
+                className="block text-xs font-semibold text-hbs-slate-dark mb-1.5"
+              >
+                Partner/in bei 2er-Teamarbeit (optional)
+              </label>
+              <input
+                id="student-partner-input"
+                type="text"
+                value={partnerName}
+                onChange={(e) => setPartnerName(e.target.value)}
+                placeholder="z. B. Mia Weber (leer lassen bei Einzelarbeit)"
+                className="w-full min-h-[44px] px-3.5 rounded-xl border border-hbs-slate-border bg-white text-sm text-hbs-slate-dark focus:outline-none focus:ring-2 focus:ring-hbs-blue/35"
+              />
             </div>
 
             {previewCode && (

@@ -1,13 +1,20 @@
 import React, { useMemo, useState } from 'react';
 import {
   BookmarkPlus,
+  CalendarPlus,
   Check,
+  ChevronDown,
+  ChevronUp,
+  Compass,
   ExternalLink,
   Lightbulb,
   PlusCircle,
   Trash2,
 } from 'lucide-react';
-import { CURATED_RESEARCH_LINKS } from '../../data/researchShelf';
+import {
+  CURATED_RESEARCH_LINKS,
+  PRICE_COMPASS_ROWS,
+} from '../../data/researchShelf';
 import {
   BudgetCategory,
   BUDGET_CATEGORY_META,
@@ -20,6 +27,7 @@ interface ResearchShelfScreenProps {
   onAddCard: (card: Omit<ResearchCard, 'id' | 'addedToBudget' | 'createdAt'>) => void;
   onDeleteCard: (id: string) => void;
   onPromoteToBudget: (card: ResearchCard) => void;
+  onPromoteToPlanner: (card: ResearchCard, targetDay: number) => void;
 }
 
 type ShelfFilter = 'all' | BudgetCategory | 'destination';
@@ -29,8 +37,11 @@ export const ResearchShelfScreen: React.FC<ResearchShelfScreenProps> = ({
   onAddCard,
   onDeleteCard,
   onPromoteToBudget,
+  onPromoteToPlanner,
 }) => {
   const [filter, setFilter] = useState<ShelfFilter>('all');
+  const [compassOpen, setCompassOpen] = useState(false);
+  const [cardDaySelection, setCardDaySelection] = useState<Record<string, number>>({});
 
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<BudgetCategory | 'destination'>('activities');
@@ -71,15 +82,53 @@ export const ResearchShelfScreen: React.FC<ResearchShelfScreenProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Prinzip-Hinweis */}
-      <div className="hbs-warning-banner p-4 flex items-start gap-3">
-        <Lightbulb className="w-5 h-5 text-hbs-amber shrink-0 mt-0.5" />
-        <div className="text-xs sm:text-sm text-hbs-slate">
-          <strong className="text-hbs-slate-dark">Selber forschen statt raten:</strong> Nutze die
-          geprüften Recherche-Werkzeuge links, um echte Preise und Infos zu finden. Speichere deine
-          Fundstücke rechts auf dem Merkzettel und übernimm sie dann ins Kassenbuch!
+    <div className="space-y-5">
+      {/* Prinzip-Hinweis + Preis-Kompass */}
+      <div className="hbs-card p-4 sm:p-5 space-y-3">
+        <div className="hbs-warning-banner p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <Lightbulb className="w-5 h-5 text-hbs-amber shrink-0 mt-0.5" />
+            <div className="text-xs sm:text-sm text-hbs-slate">
+              <strong className="text-hbs-slate-dark">Selber forschen statt raten:</strong> Nutze
+              die Quellen unten, speichere deine Fundstücke rechts und übernimm sie dann direkt ins
+              Kassenbuch oder in einen Reisetag!
+            </div>
+          </div>
+
+          <KitButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => setCompassOpen((v) => !v)}
+            className="shrink-0"
+          >
+            <Compass className="w-4 h-4 text-hbs-blue" />
+            <span>Größenordnungs-Kompass</span>
+            {compassOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </KitButton>
         </div>
+
+        {compassOpen && (
+          <div className="hbs-subcard p-4 space-y-3">
+            <div className="text-xs text-hbs-slate-muted">
+              <strong className="text-hbs-slate-dark">Orientierungsspannen (Klasse 6):</strong>{' '}
+              Hilft euch einzuschätzen, ob ein recherchierter Preis realistisch ist (auch nützlich,
+              falls ein Portal im Schul-WLAN gesperrt ist).
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+              {PRICE_COMPASS_ROWS.map((row) => (
+                <div key={row.area} className="p-3 rounded-xl bg-white border border-hbs-blue/15 space-y-1">
+                  <div className="text-xs font-bold text-hbs-slate-dark">{row.area}</div>
+                  <div className="text-[11px] text-hbs-slate-muted">{row.examples}</div>
+                  <div className="font-mono-geist text-xs font-bold text-hbs-blue-dark">
+                    {row.typicalRange}
+                  </div>
+                  <div className="text-[11px] text-hbs-teal-deep">✓ {row.grade6Note}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
@@ -167,9 +216,7 @@ export const ResearchShelfScreen: React.FC<ResearchShelfScreenProps> = ({
           <form onSubmit={handleCreateCard} className="hbs-card p-4 sm:p-5 space-y-3">
             <div className="flex items-center gap-2">
               <BookmarkPlus className="w-5 h-5 text-hbs-blue" />
-              <h2 className="text-base font-bold text-hbs-slate-dark">
-                Neues Fundstück merken
-              </h2>
+              <h2 className="text-base font-bold text-hbs-slate-dark">Neues Fundstück merken</h2>
             </div>
 
             <div>
@@ -181,7 +228,7 @@ export const ResearchShelfScreen: React.FC<ResearchShelfScreenProps> = ({
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="z. B. Jugendherberge Stockholm Familienzimmer"
+                placeholder="z. B. Vasa-Museum Stockholm Familienticket"
                 className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm"
               />
             </div>
@@ -233,7 +280,7 @@ export const ResearchShelfScreen: React.FC<ResearchShelfScreenProps> = ({
                   inputMode="decimal"
                   value={estimatedPrice}
                   onChange={(e) => setEstimatedPrice(e.target.value)}
-                  placeholder="z. B. 145"
+                  placeholder="z. B. 48"
                   className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-mono"
                 />
               </div>
@@ -245,7 +292,7 @@ export const ResearchShelfScreen: React.FC<ResearchShelfScreenProps> = ({
                   type="text"
                   value={priceUnitNote}
                   onChange={(e) => setPriceUnitNote(e.target.value)}
-                  placeholder="z. B. pro Nacht / pro Person"
+                  placeholder="z. B. pro Nacht / gesamt"
                   className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm"
                 />
               </div>
@@ -272,7 +319,7 @@ export const ResearchShelfScreen: React.FC<ResearchShelfScreenProps> = ({
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="z. B. Kinder bis 14 fahren mit Eltern kostenlos mit!"
+                placeholder="z. B. Kinder unter 18 Jahren haben freien Eintritt!"
                 className="w-full p-3 rounded-xl border border-hbs-slate-border bg-white text-sm"
               />
             </div>
@@ -293,49 +340,53 @@ export const ResearchShelfScreen: React.FC<ResearchShelfScreenProps> = ({
 
             {cards.length === 0 ? (
               <div className="hbs-hatched p-5 text-center text-xs text-hbs-slate-muted">
-                Noch keine Fundstücke gespeichert. Recherchiere links und lege deine ersten Ideen ab!
+                Noch keine Fundstücke gespeichert. Recherchiere links und lege deine ersten Ideen
+                ab!
               </div>
             ) : (
-              <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
-                {cards.map((card) => (
-                  <div key={card.id} className="hbs-subcard p-3 space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                          <span className="font-mono-geist text-[10px] uppercase px-2 py-0.5 rounded-full bg-hbs-blue-soft text-hbs-blue-dark">
-                            {card.category === 'destination'
-                              ? 'Reiseziel'
-                              : BUDGET_CATEGORY_META[card.category].shortLabel}
-                          </span>
-                          {card.assignedDay && (
-                            <span className="font-mono-geist text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-hbs-slate-muted">
-                              Tag {card.assignedDay}
+              <div className="space-y-2.5 max-h-[460px] overflow-y-auto pr-1">
+                {cards.map((card) => {
+                  const chosenDay = cardDaySelection[card.id] ?? card.assignedDay ?? 1;
+                  return (
+                    <div key={card.id} className="hbs-subcard p-3 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                            <span className="font-mono-geist text-[10px] uppercase px-2 py-0.5 rounded-full bg-hbs-blue-soft text-hbs-blue-dark">
+                              {card.category === 'destination'
+                                ? 'Reiseziel'
+                                : BUDGET_CATEGORY_META[card.category].shortLabel}
                             </span>
-                          )}
-                          {card.addedToBudget && <StatusPill tone="healthy" label="Im Budget" />}
+                            {card.assignedDay && (
+                              <span className="font-mono-geist text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-hbs-slate-muted">
+                                Tag {card.assignedDay}
+                              </span>
+                            )}
+                            {card.addedToBudget && <StatusPill tone="healthy" label="Im Budget" />}
+                            {card.addedToPlanner && <StatusPill tone="connected" label="Im Tagesplan" />}
+                          </div>
+                          <div className="text-sm font-bold text-hbs-slate-dark">{card.title}</div>
                         </div>
-                        <div className="text-sm font-bold text-hbs-slate-dark">{card.title}</div>
+                        <button
+                          type="button"
+                          aria-label={`Fundstück ${card.title} löschen`}
+                          onClick={() => onDeleteCard(card.id)}
+                          className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-hbs-slate-muted hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        aria-label={`Fundstück ${card.title} löschen`}
-                        onClick={() => onDeleteCard(card.id)}
-                        className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-hbs-slate-muted hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer shrink-0"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
 
-                    {card.estimatedPriceEur !== undefined && (
-                      <div className="text-xs font-mono-geist text-hbs-blue-dark font-semibold">
-                        Preis: {card.estimatedPriceEur.toLocaleString('de-DE')} € ({card.pricePerUnitNote})
-                      </div>
-                    )}
+                      {card.estimatedPriceEur !== undefined && (
+                        <div className="text-xs font-mono-geist text-hbs-blue-dark font-semibold">
+                          Preis: {card.estimatedPriceEur.toLocaleString('de-DE')} € (
+                          {card.pricePerUnitNote})
+                        </div>
+                      )}
 
-                    {card.notes && <p className="text-xs text-hbs-slate-muted">{card.notes}</p>}
+                      {card.notes && <p className="text-xs text-hbs-slate-muted">{card.notes}</p>}
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      {card.sourceUrl ? (
+                      {card.sourceUrl && (
                         <a
                           href={
                             card.sourceUrl.startsWith('http')
@@ -344,29 +395,65 @@ export const ResearchShelfScreen: React.FC<ResearchShelfScreenProps> = ({
                           }
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-xs font-medium text-hbs-blue hover:underline inline-flex items-center gap-1 truncate max-w-[180px]"
+                          className="text-xs font-medium text-hbs-blue hover:underline inline-flex items-center gap-1 truncate max-w-full"
                         >
                           <ExternalLink className="w-3 h-3 shrink-0" />
                           <span className="truncate">{card.sourceUrl}</span>
                         </a>
-                      ) : (
-                        <span />
                       )}
 
-                      {card.category !== 'destination' && !card.addedToBudget && (
-                        <KitButton
-                          type="button"
-                          variant="teal"
-                          size="sm"
-                          onClick={() => onPromoteToBudget(card)}
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          <span>Ins Kassenbuch</span>
-                        </KitButton>
-                      )}
+                      {/* Aktionen: Ins Kassenbuch + Direkt in Tag X übernehmen */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-hbs-blue/10">
+                        {!card.addedToPlanner ? (
+                          <div className="flex items-center gap-1.5">
+                            <select
+                              aria-label={`Ziel-Tag für ${card.title}`}
+                              value={chosenDay}
+                              onChange={(e) =>
+                                setCardDaySelection((prev) => ({
+                                  ...prev,
+                                  [card.id]: Number(e.target.value),
+                                }))
+                              }
+                              className="min-h-[34px] px-2 rounded-lg border border-hbs-slate-border bg-white text-xs font-mono"
+                            >
+                              {Array.from({ length: 21 }, (_, idx) => (
+                                <option key={idx + 1} value={idx + 1}>
+                                  Tag {idx + 1}
+                                </option>
+                              ))}
+                            </select>
+                            <KitButton
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => onPromoteToPlanner(card, chosenDay)}
+                            >
+                              <CalendarPlus className="w-3.5 h-3.5 text-hbs-blue" />
+                              <span>In Tag {chosenDay}</span>
+                            </KitButton>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-hbs-teal-deep font-semibold">
+                            ✓ Im Tagesplan
+                          </span>
+                        )}
+
+                        {card.category !== 'destination' && !card.addedToBudget && (
+                          <KitButton
+                            type="button"
+                            variant="teal"
+                            size="sm"
+                            onClick={() => onPromoteToBudget(card)}
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Ins Kassenbuch</span>
+                          </KitButton>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

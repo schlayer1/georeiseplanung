@@ -61,12 +61,18 @@ service cloud.firestore {
     //   - id: string (required, 1..80 chars) - Client-generated project ID
     //   - studentCode: string (required, 2..24 chars, must match doc ID, immutable)
     //   - studentName: string (required, 1..160 chars)
+    //   - partnerName: string (optional, 0..120 chars)
     //   - className: string (required, 1..20 chars)
     //   - groupMembers: string (required, 0..300 chars)
     //   - tripTitle: string (required, 0..200 chars)
     //   - startOrigin: string (required, 0..160 chars)
     //   - travelSeason: string (required, 0..160 chars)
     //   - motivation: string (required, 0..4000 chars)
+    //   - geoProfile: map (optional, <= 6 allowed keys: continent,
+    //       countryAndCapital, climateAndWeather, language, currency,
+    //       timeZoneDiff; each value string <= 200 chars)
+    //   - teacherFeedback: string (optional, 0..2000 chars)
+    //   - teacherFeedbackAt: string (optional, 0..64 chars)
     //   - stops: list (required, <= 40 items)
     //   - days: list (required, <= 21 items)
     //   - budgetItems: list (required, <= 200 items)
@@ -110,6 +116,11 @@ service cloud.firestore {
       return !(field in request.resource.data) ||
         (request.resource.data[field] is map &&
          request.resource.data[field].size() <= maxKeys);
+    }
+
+    function isValidOptionalMapString(mapData, key, maxLen) {
+      return !(key in mapData) ||
+        (mapData[key] is string && mapData[key].size() <= maxLen);
     }
 
     function isValidList(listData, maxSize) {
@@ -211,17 +222,41 @@ service cloud.firestore {
           request.resource.data.createdAt == resource.data.createdAt);
     }
 
+    function isValidOptionalGeoProfile(data) {
+      return !('geoProfile' in data) ||
+        (data.geoProfile is map &&
+         data.geoProfile.size() <= 6 &&
+         data.geoProfile.keys().hasOnly([
+           'continent',
+           'countryAndCapital',
+           'climateAndWeather',
+           'language',
+           'currency',
+           'timeZoneDiff'
+         ]) &&
+         isValidOptionalMapString(data.geoProfile, 'continent', 200) &&
+         isValidOptionalMapString(data.geoProfile, 'countryAndCapital', 200) &&
+         isValidOptionalMapString(data.geoProfile, 'climateAndWeather', 200) &&
+         isValidOptionalMapString(data.geoProfile, 'language', 200) &&
+         isValidOptionalMapString(data.geoProfile, 'currency', 200) &&
+         isValidOptionalMapString(data.geoProfile, 'timeZoneDiff', 200));
+    }
+
     function isValidTripProject(data, studentCode) {
       return hasOnlyAllowedFields([
           'id',
           'studentCode',
           'studentName',
+          'partnerName',
           'className',
           'groupMembers',
           'tripTitle',
           'startOrigin',
           'travelSeason',
           'motivation',
+          'geoProfile',
+          'teacherFeedback',
+          'teacherFeedbackAt',
           'stops',
           'days',
           'budgetItems',
@@ -250,12 +285,16 @@ service cloud.firestore {
         validStringLength('studentCode', 2, 24) &&
         data.studentCode == studentCode &&
         validStringLength('studentName', 1, 160) &&
+        isValidOptionalString('partnerName', 0, 120) &&
         validStringLength('className', 1, 20) &&
         validStringLength('groupMembers', 0, 300) &&
         validStringLength('tripTitle', 0, 200) &&
         validStringLength('startOrigin', 0, 160) &&
         validStringLength('travelSeason', 0, 160) &&
         validStringLength('motivation', 0, 4000) &&
+        isValidOptionalGeoProfile(data) &&
+        isValidOptionalString('teacherFeedback', 0, 2000) &&
+        isValidOptionalString('teacherFeedbackAt', 0, 64) &&
         isValidList(data.stops, 40) &&
         isValidList(data.days, 21) &&
         isValidList(data.budgetItems, 200) &&

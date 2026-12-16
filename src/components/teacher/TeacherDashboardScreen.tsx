@@ -5,6 +5,8 @@ import {
   Eye,
   GraduationCap,
   Key,
+  MessageSquareText,
+  Save,
   Search,
   Trash2,
   Upload,
@@ -23,6 +25,7 @@ interface TeacherDashboardScreenProps {
   onImportProjects: (imported: TripProject[]) => void;
   onInspectProject: (project: TripProject) => void;
   onDeleteProject: (studentCode: string) => void;
+  onSaveFeedback: (studentCode: string, feedback: string) => Promise<void> | void;
 }
 
 export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
@@ -30,10 +33,13 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
   onImportProjects,
   onInspectProject,
   onDeleteProject,
+  onSaveFeedback,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const [editingFeedbackCode, setEditingFeedbackCode] = useState<string | null>(null);
+  const [feedbackDraft, setFeedbackDraft] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const filtered = useMemo(() => {
@@ -43,6 +49,7 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
       const stopNames = p.stops.map((s) => `${s.name} ${s.country}`).join(' ').toLowerCase();
       return (
         p.studentName.toLowerCase().includes(q) ||
+        (p.partnerName || '').toLowerCase().includes(q) ||
         p.studentCode.toLowerCase().includes(q) ||
         p.className.toLowerCase().includes(q) ||
         p.tripTitle.toLowerCase().includes(q) ||
@@ -90,7 +97,8 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
               Lehrkraft-Dashboard · Kürzel & Abgaben Klasse 6
             </h2>
             <p className="text-xs sm:text-sm text-hbs-slate-muted">
-              Schüler-Kürzel nachschlagen, kopieren oder exportierte `.json`-Dateien der Klasse hier gesammelt prüfen.
+              Schüler-Kürzel nachschlagen, Rückmeldungen direkt in die App schreiben oder Dossiers
+              sichten.
             </p>
           </div>
         </div>
@@ -129,7 +137,7 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Nach Schülername, Kürzel (z. B. LMUE), Klasse oder Reiseziel suchen…"
+            placeholder="Nach Schülername, Partner, Kürzel (z. B. LUMU), Klasse oder Reiseziel suchen…"
             className="w-full min-h-[44px] pl-10 pr-4 rounded-xl border border-hbs-slate-border bg-white text-sm focus:outline-none focus:ring-2 focus:ring-hbs-blue/35"
           />
         </div>
@@ -141,8 +149,8 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
       {/* Kartenliste */}
       {filtered.length === 0 ? (
         <div className="hbs-card p-8 text-center text-sm text-hbs-slate-muted">
-          Noch keine lokalen Projekte auf diesem Gerät vorhanden. Lade Schüler-Exporte (`.json`)
-          über den Button oben hoch oder lasse Schüler auf diesem Gerät starten.
+          Noch keine Projekte vorhanden. Sobald sich Schülerinnen und Schüler mit ihrem Kürzel
+          anmelden, erscheinen ihre Stände automatisch hier.
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
@@ -152,11 +160,15 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
             const plannedDays = proj.days.filter(
               (d) => d.activities.length > 0 || d.accommodation.trim()
             ).length;
+            const isEditingFeedback = editingFeedbackCode === proj.studentCode;
 
             return (
-              <div key={proj.studentCode} className="hbs-card p-4 sm:p-5 space-y-3.5 flex flex-col justify-between">
+              <div
+                key={proj.studentCode}
+                className="hbs-card p-4 sm:p-5 space-y-3.5 flex flex-col justify-between"
+              >
                 <div className="space-y-3">
-                  {/* Kürzel-Badge + 1-Klick-Kopieren (school-student-auth Standard) */}
+                  {/* Kürzel-Badge + 1-Klick-Kopieren */}
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-1.5">
                       <div className="inline-flex items-center gap-1 bg-amber-50 border border-amber-200 text-amber-900 px-2 py-0.5 rounded-md font-mono text-xs font-bold">
@@ -192,7 +204,8 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
 
                   <div>
                     <div className="text-xs font-mono-geist text-hbs-blue uppercase">
-                      {proj.studentName} · Klasse {proj.className}
+                      {proj.studentName}
+                      {proj.partnerName ? ` & ${proj.partnerName}` : ''} · Klasse {proj.className}
                     </div>
                     <h3 className="text-base font-bold text-hbs-slate-dark mt-0.5">
                       {proj.tripTitle.trim() || 'Ohne Projekttitel'}
@@ -225,18 +238,75 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
                       </div>
                     </div>
                   </div>
+
+                  {/* Lehrkraft-Feedback direkt bearbeiten */}
+                  {isEditingFeedback ? (
+                    <div className="hbs-subcard p-3 space-y-2 border border-hbs-teal/35">
+                      <label className="block text-[11px] font-bold text-hbs-teal-deep">
+                        Rückmeldung für {proj.studentName}:
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={feedbackDraft}
+                        onChange={(e) => setFeedbackDraft(e.target.value)}
+                        placeholder="z. B. Tolle Route! Schaut euch noch die Verpflegungskosten an."
+                        className="w-full p-2 rounded-lg border border-hbs-slate-border bg-white text-xs"
+                      />
+                      <div className="flex justify-end gap-1.5">
+                        <KitButton
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setEditingFeedbackCode(null)}
+                        >
+                          Abbrechen
+                        </KitButton>
+                        <KitButton
+                          type="button"
+                          variant="teal"
+                          size="sm"
+                          onClick={async () => {
+                            await onSaveFeedback(proj.studentCode, feedbackDraft.trim());
+                            setEditingFeedbackCode(null);
+                          }}
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          <span>Speichern</span>
+                        </KitButton>
+                      </div>
+                    </div>
+                  ) : proj.teacherFeedback && proj.teacherFeedback.trim() ? (
+                    <div className="hbs-subcard p-2.5 text-xs bg-hbs-teal-light/50 text-hbs-slate-dark">
+                      <span className="font-bold text-hbs-teal-deep">Feedback: </span>
+                      {proj.teacherFeedback}
+                    </div>
+                  ) : null}
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-hbs-blue/10">
-                  <KitButton
-                    type="button"
-                    variant="primary"
-                    size="sm"
-                    onClick={() => onInspectProject(proj)}
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>Dossier prüfen</span>
-                  </KitButton>
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-hbs-blue/10 flex-wrap">
+                  <div className="flex items-center gap-1.5">
+                    <KitButton
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      onClick={() => onInspectProject(proj)}
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Dossier</span>
+                    </KitButton>
+                    <KitButton
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setEditingFeedbackCode(proj.studentCode);
+                        setFeedbackDraft(proj.teacherFeedback || '');
+                      }}
+                    >
+                      <MessageSquareText className="w-3.5 h-3.5" />
+                      <span>Feedback</span>
+                    </KitButton>
+                  </div>
 
                   <button
                     type="button"

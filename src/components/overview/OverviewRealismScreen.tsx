@@ -4,8 +4,11 @@ import {
   ArrowRight,
   CheckCircle2,
   Compass,
+  Globe2,
   HelpCircle,
   Info,
+  MessageSquareText,
+  Presentation,
   ShieldAlert,
 } from 'lucide-react';
 import {
@@ -13,22 +16,36 @@ import {
   evaluateRealism,
   formatEur,
 } from '../../lib/realism';
-import { TRIP_CONSTRAINTS, TripProject } from '../../types/trip';
+import {
+  EMPTY_GEO_PROFILE,
+  GeoProfile,
+  TRIP_CONSTRAINTS,
+  TripProject,
+} from '../../types/trip';
 import { KitButton, StatusPill } from '../ui/Primitives';
 
 interface OverviewRealismScreenProps {
   project: TripProject;
   onUpdateProjectMeta: (patch: Partial<TripProject>) => void;
   onNavigate: (tab: string) => void;
+  onOpenPresentation: () => void;
 }
 
 export const OverviewRealismScreen: React.FC<OverviewRealismScreenProps> = ({
   project,
   onUpdateProjectMeta,
   onNavigate,
+  onOpenPresentation,
 }) => {
   const summary = useMemo(() => calculateBudgetSummary(project), [project]);
   const realism = useMemo(() => evaluateRealism(project), [project]);
+  const geo: GeoProfile = { ...EMPTY_GEO_PROFILE, ...(project.geoProfile || {}) };
+
+  const updateGeo = (field: keyof GeoProfile, value: string) => {
+    onUpdateProjectMeta({
+      geoProfile: { ...geo, [field]: value },
+    });
+  };
 
   const plannedDays = useMemo(
     () => project.days.filter((d) => d.activities.length > 0 || d.accommodation.trim()).length,
@@ -36,21 +53,53 @@ export const OverviewRealismScreen: React.FC<OverviewRealismScreenProps> = ({
   );
 
   const jumpForCheck = (id: string) => {
-    if (id === 'stops') return onNavigate('map');
+    if (id === 'stops' || id === 'transport-realism') return onNavigate('map');
     if (id === 'activities' || id === 'accommodation') return onNavigate('planner');
-    if (id === 'budget-limit' || id === 'travel-main' || id === 'food' || id === 'local-transport' || id === 'buffer')
+    if (
+      id === 'budget-limit' ||
+      id === 'travel-main' ||
+      id === 'food' ||
+      id === 'local-transport' ||
+      id === 'buffer'
+    )
       return onNavigate('budget');
+    if (id === 'geo-profile' || id === 'motivation') return onNavigate('overview');
     return onNavigate('dossier');
   };
 
   return (
     <div className="space-y-5">
+      {/* Lehrkraft-Feedback Banner */}
+      {project.teacherFeedback && project.teacherFeedback.trim().length > 0 && (
+        <div className="hbs-card p-4 sm:p-5 border-2 border-hbs-teal/35 bg-hbs-teal-light/60 flex items-start gap-3">
+          <span className="w-10 h-10 rounded-xl bg-hbs-teal text-white flex items-center justify-center shrink-0">
+            <MessageSquareText className="w-5 h-5" />
+          </span>
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-hbs-teal-deep">
+                Rückmeldung deiner Lehrkraft
+              </span>
+              {project.teacherFeedbackAt && (
+                <span className="font-mono-geist text-[11px] text-hbs-slate-muted">
+                  ({new Date(project.teacherFeedbackAt).toLocaleDateString('de-DE')})
+                </span>
+              )}
+            </div>
+            <p className="text-sm text-hbs-slate-dark whitespace-pre-line font-medium">
+              {project.teacherFeedback}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Fester Klassenauftrag + Eckdaten */}
       <div className="hbs-card p-5 sm:p-6 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="font-mono-geist text-[11px] uppercase tracking-[0.14em] text-hbs-blue font-semibold">
               Geografie-Projekt · Klasse {project.className} · Kürzel {project.studentCode}
+              {project.partnerName ? ` · Team mit ${project.partnerName}` : ''}
             </div>
             <h2 className="text-xl sm:text-2xl font-bold text-hbs-slate-dark font-outfit">
               {project.tripTitle.trim() || 'Eure 3-Wochen-Reiseplanung (Noch ohne Titel)'}
@@ -61,7 +110,14 @@ export const OverviewRealismScreen: React.FC<OverviewRealismScreenProps> = ({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <StatusPill tone={realism.statusTone} label={`${realism.statusLabel} (${realism.scorePercent} %)`} />
+            <StatusPill
+              tone={realism.statusTone}
+              label={`${realism.statusLabel} (${realism.scorePercent} %)`}
+            />
+            <KitButton type="button" variant="action" size="sm" onClick={onOpenPresentation}>
+              <Presentation className="w-4 h-4" />
+              <span>Präsentation</span>
+            </KitButton>
           </div>
         </div>
 
@@ -124,92 +180,204 @@ export const OverviewRealismScreen: React.FC<OverviewRealismScreenProps> = ({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Linke Spalte: Reise-Steckbrief bearbeiten */}
-        <div className="lg:col-span-5 hbs-card p-5 space-y-4">
-          <div className="flex items-center gap-2">
-            <Compass className="w-5 h-5 text-hbs-blue" />
-            <h3 className="text-base font-bold text-hbs-slate-dark">Euer Reise-Steckbrief</h3>
+        {/* Linke Spalte: Reise-Steckbrief + Geografie-Steckbrief */}
+        <div className="lg:col-span-5 space-y-5">
+          <div className="hbs-card p-5 space-y-4">
+            <div className="flex items-center gap-2">
+              <Compass className="w-5 h-5 text-hbs-blue" />
+              <h3 className="text-base font-bold text-hbs-slate-dark">Euer Reise-Steckbrief</h3>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
+                  Titel eurer Reise
+                </label>
+                <input
+                  type="text"
+                  value={project.tripTitle}
+                  onChange={(e) => onUpdateProjectMeta({ tripTitle: e.target.value })}
+                  placeholder="z. B. Mit Bahn & Fähre durch Norwegen"
+                  className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
+                    Startort
+                  </label>
+                  <input
+                    type="text"
+                    value={project.startOrigin}
+                    onChange={(e) => onUpdateProjectMeta({ startOrigin: e.target.value })}
+                    placeholder="z. B. Kahla / Jena"
+                    className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
+                    Reisezeit / Saison
+                  </label>
+                  <input
+                    type="text"
+                    value={project.travelSeason}
+                    onChange={(e) => onUpdateProjectMeta({ travelSeason: e.target.value })}
+                    placeholder="z. B. Sommerferien (Juli)"
+                    className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
+                    Partner/in (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={project.partnerName || ''}
+                    onChange={(e) => onUpdateProjectMeta({ partnerName: e.target.value })}
+                    placeholder="z. B. Mia Weber"
+                    className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
+                    Wer reist mit? (4 Personen)
+                  </label>
+                  <input
+                    type="text"
+                    value={project.groupMembers}
+                    onChange={(e) => onUpdateProjectMeta({ groupMembers: e.target.value })}
+                    placeholder="2 Erw., 2 Kinder"
+                    className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
+                  Eure Begründung für den Vortrag (Warum passt alles?)
+                </label>
+                <textarea
+                  rows={3}
+                  value={project.motivation}
+                  onChange={(e) => onUpdateProjectMeta({ motivation: e.target.value })}
+                  placeholder="Erklärt in 3–4 Sätzen, warum ihr dieses Ziel gewählt habt, welche Verkehrsmittel sinnvoll sind und wie ihr mit den 15.000 € auskommt…"
+                  className="w-full p-3 rounded-xl border border-hbs-slate-border bg-white text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2 pt-1">
+              <KitButton variant="primary" size="sm" onClick={() => onNavigate('map')}>
+                <span>1. Karte & Route</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </KitButton>
+              <KitButton variant="secondary" size="sm" onClick={() => onNavigate('research')}>
+                <span>2. Recherchieren</span>
+              </KitButton>
+              <KitButton variant="teal" size="sm" onClick={() => onNavigate('planner')}>
+                <span>3. 21-Tage-Plan</span>
+              </KitButton>
+            </div>
           </div>
 
-          <div className="space-y-3">
-            <div>
-              <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
-                Titel eurer Reise
-              </label>
-              <input
-                type="text"
-                value={project.tripTitle}
-                onChange={(e) => onUpdateProjectMeta({ tripTitle: e.target.value })}
-                placeholder="z. B. Mit Bahn & Fähre durch Norwegen"
-                className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm"
-              />
+          {/* Geografie-Steckbrief */}
+          <div className="hbs-card p-5 space-y-3.5">
+            <div className="flex items-center gap-2">
+              <Globe2 className="w-5 h-5 text-hbs-teal" />
+              <div>
+                <h3 className="text-base font-bold text-hbs-slate-dark">
+                  Geografie-Steckbrief des Reiseziels
+                </h3>
+                <p className="text-xs text-hbs-slate-muted">
+                  Fürs Fach Geografie: Fakten zu eurem Hauptreiseziel sammeln.
+                </p>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
-                  Startort
+                  Kontinent
+                </label>
+                <select
+                  value={geo.continent}
+                  onChange={(e) => updateGeo('continent', e.target.value)}
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-hbs-slate-border bg-white text-xs sm:text-sm"
+                >
+                  <option value="">Kontinent wählen…</option>
+                  <option value="Europa">Europa</option>
+                  <option value="Asien">Asien</option>
+                  <option value="Nordamerika">Nordamerika</option>
+                  <option value="Südamerika">Südamerika</option>
+                  <option value="Afrika">Afrika</option>
+                  <option value="Australien & Ozeanien">Australien & Ozeanien</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
+                  Land & Hauptstadt
                 </label>
                 <input
                   type="text"
-                  value={project.startOrigin}
-                  onChange={(e) => onUpdateProjectMeta({ startOrigin: e.target.value })}
-                  placeholder="z. B. Kahla / Jena"
-                  className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm"
+                  value={geo.countryAndCapital}
+                  onChange={(e) => updateGeo('countryAndCapital', e.target.value)}
+                  placeholder="z. B. Schweden / Stockholm"
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-hbs-slate-border bg-white text-xs sm:text-sm"
                 />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
-                  Reisezeit / Saison
+                  Sprache(n)
                 </label>
                 <input
                   type="text"
-                  value={project.travelSeason}
-                  onChange={(e) => onUpdateProjectMeta({ travelSeason: e.target.value })}
-                  placeholder="z. B. Sommerferien (Juli)"
-                  className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm"
+                  value={geo.language}
+                  onChange={(e) => updateGeo('language', e.target.value)}
+                  placeholder="z. B. Schwedisch, Englisch"
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-hbs-slate-border bg-white text-xs sm:text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
+                  Währung vor Ort
+                </label>
+                <input
+                  type="text"
+                  value={geo.currency}
+                  onChange={(e) => updateGeo('currency', e.target.value)}
+                  placeholder="z. B. Euro (€) oder SEK"
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-hbs-slate-border bg-white text-xs sm:text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
+                  Klima & Wetter im Reisemonat
+                </label>
+                <input
+                  type="text"
+                  value={geo.climateAndWeather}
+                  onChange={(e) => updateGeo('climateAndWeather', e.target.value)}
+                  placeholder="z. B. Gemäßigt, ca. 20 °C, wenig Regen"
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-hbs-slate-border bg-white text-xs sm:text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
+                  Zeitunterschied zu Deutschland
+                </label>
+                <input
+                  type="text"
+                  value={geo.timeZoneDiff}
+                  onChange={(e) => updateGeo('timeZoneDiff', e.target.value)}
+                  placeholder="z. B. ±0 Std. oder -6 Std."
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-hbs-slate-border bg-white text-xs sm:text-sm"
                 />
               </div>
             </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
-                Wer reist mit? (4 Personen)
-              </label>
-              <input
-                type="text"
-                value={project.groupMembers}
-                onChange={(e) => onUpdateProjectMeta({ groupMembers: e.target.value })}
-                placeholder="z. B. 2 Erwachsene, 2 Kinder (12 & 10 Jahre)"
-                className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
-                Eure Begründung für den Vortrag (Warum passt alles?)
-              </label>
-              <textarea
-                rows={4}
-                value={project.motivation}
-                onChange={(e) => onUpdateProjectMeta({ motivation: e.target.value })}
-                placeholder="Erklärt in 3–4 Sätzen, warum ihr dieses Ziel gewählt habt, welche Verkehrsmittel sinnvoll sind und wie ihr mit den 15.000 € auskommt…"
-                className="w-full p-3 rounded-xl border border-hbs-slate-border bg-white text-sm"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2 pt-1">
-            <KitButton variant="primary" size="sm" onClick={() => onNavigate('map')}>
-              <span>1. Karte & Route</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </KitButton>
-            <KitButton variant="secondary" size="sm" onClick={() => onNavigate('research')}>
-              <span>2. Recherchieren</span>
-            </KitButton>
-            <KitButton variant="teal" size="sm" onClick={() => onNavigate('planner')}>
-              <span>3. 21-Tage-Plan</span>
-            </KitButton>
           </div>
         </div>
 
@@ -275,7 +443,7 @@ export const OverviewRealismScreen: React.FC<OverviewRealismScreenProps> = ({
                     </div>
                   </div>
 
-                  {chk.severity !== 'pass' && (
+                  {chk.severity !== 'pass' && chk.id !== 'geo-profile' && chk.id !== 'motivation' && (
                     <KitButton
                       type="button"
                       variant="secondary"

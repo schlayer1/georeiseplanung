@@ -1,4 +1,9 @@
-import { TripDay, TripProject, TRIP_CONSTRAINTS } from '../types/trip';
+import {
+  EMPTY_GEO_PROFILE,
+  TripDay,
+  TripProject,
+  TRIP_CONSTRAINTS,
+} from '../types/trip';
 
 const PROJECTS_STORAGE_KEY = 'hbs_geo_trip_projects_v1';
 
@@ -15,6 +20,7 @@ export function createEmptyDays(): TripDay[] {
 export function createBlankProject(params: {
   studentCode: string;
   studentName: string;
+  partnerName?: string;
   className?: string;
 }): TripProject {
   const code = params.studentCode.trim().toUpperCase() || 'GAST';
@@ -22,12 +28,15 @@ export function createBlankProject(params: {
     id: `trip-${code}-${Date.now()}`,
     studentCode: code,
     studentName: params.studentName.trim() || code,
+    partnerName: params.partnerName?.trim() || '',
     className: params.className?.trim() || '6a',
     groupMembers: '2 Erwachsene, 2 Kinder (Klasse 6)',
     tripTitle: '',
     startOrigin: 'Kahla / Jena',
     travelSeason: 'Sommerferien (21 Tage)',
     motivation: '',
+    geoProfile: { ...EMPTY_GEO_PROFILE },
+    teacherFeedback: '',
     stops: [],
     days: createEmptyDays(),
     budgetItems: [],

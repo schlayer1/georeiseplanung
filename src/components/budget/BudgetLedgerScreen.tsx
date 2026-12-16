@@ -1,5 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { Calculator, ExternalLink, Plus, Trash2, Wallet } from 'lucide-react';
+import {
+  ArrowDownLeft,
+  Calculator,
+  ChevronDown,
+  ChevronUp,
+  Coins,
+  ExternalLink,
+  Plus,
+  Trash2,
+  Wallet,
+} from 'lucide-react';
+import { CURRENCY_PRESETS } from '../../data/researchShelf';
 import { calculateBudgetSummary, formatEur } from '../../lib/realism';
 import {
   BUDGET_CATEGORY_META,
@@ -8,7 +19,7 @@ import {
   TRIP_CONSTRAINTS,
   TripProject,
 } from '../../types/trip';
-import { KitButton, StatusPill } from '../ui/Primitives';
+import { KitButton, SegmentedControl, StatusPill } from '../ui/Primitives';
 
 interface BudgetLedgerScreenProps {
   project: TripProject;
@@ -32,9 +43,30 @@ export const BudgetLedgerScreen: React.FC<BudgetLedgerScreenProps> = ({
   const [sourceNote, setSourceNote] = useState('');
   const [sourceUrl, setSourceUrl] = useState('');
 
+  // Mini-Umrechner & Teilungshelfer
+  const [helperOpen, setHelperOpen] = useState(false);
+  const [helperMode, setHelperMode] = useState<'split' | 'currency'>('currency');
+  const [splitTotal, setSplitTotal] = useState('');
+  const [splitDivisor, setSplitDivisor] = useState('4');
+  const [foreignAmount, setForeignAmount] = useState('');
+  const [selectedCurrency, setSelectedCurrency] = useState('SEK');
+  const [customRate, setCustomRate] = useState('0.088');
+
   const parsedUnitPrice = Math.max(0, Number(unitPrice.replace(',', '.')) || 0);
   const parsedQty = Math.max(0, Number(quantity.replace(',', '.')) || 0);
   const previewLineTotal = parsedUnitPrice * parsedQty;
+
+  const splitResult = useMemo(() => {
+    const t = Math.max(0, Number(splitTotal.replace(',', '.')) || 0);
+    const d = Math.max(1, Number(splitDivisor.replace(',', '.')) || 1);
+    return Number((t / d).toFixed(2));
+  }, [splitTotal, splitDivisor]);
+
+  const currencyResult = useMemo(() => {
+    const amt = Math.max(0, Number(foreignAmount.replace(',', '.')) || 0);
+    const rate = Math.max(0, Number(customRate.replace(',', '.')) || 0);
+    return Number((amt * rate).toFixed(2));
+  }, [foreignAmount, customRate]);
 
   const filteredItems = useMemo(() => {
     if (filterCategory === 'all') return project.budgetItems;
@@ -185,137 +217,269 @@ export const BudgetLedgerScreen: React.FC<BudgetLedgerScreenProps> = ({
 
       {/* Formular + Liste */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        <form onSubmit={handleSubmit} className="xl:col-span-5 hbs-card p-4 sm:p-5 space-y-3.5">
-          <div className="flex items-center gap-2">
-            <Calculator className="w-5 h-5 text-hbs-blue" />
-            <h3 className="text-base font-bold text-hbs-slate-dark">
-              Neuen Kostenpunkt berechnen
-            </h3>
-          </div>
+        <div className="xl:col-span-5 space-y-4">
+          <form onSubmit={handleSubmit} className="hbs-card p-4 sm:p-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Calculator className="w-5 h-5 text-hbs-blue" />
+                <h3 className="text-base font-bold text-hbs-slate-dark">
+                  Neuen Kostenpunkt berechnen
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHelperOpen((v) => !v)}
+                className="min-h-[34px] px-2.5 rounded-xl bg-hbs-blue-soft text-hbs-blue-dark text-xs font-semibold inline-flex items-center gap-1 cursor-pointer hover:bg-hbs-blue/15"
+              >
+                <Coins className="w-3.5 h-3.5" />
+                <span>Umrechner</span>
+                {helperOpen ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
-              Kategorie
-            </label>
-            <select
-              value={category}
-              onChange={(e) => {
-                const next = e.target.value as BudgetCategory;
-                setCategory(next);
-                if (next === 'accommodation') {
-                  setQuantity('20');
-                  setQuantityUnit('Nächte');
-                } else if (next === 'food') {
-                  setQuantity('84');
-                  setQuantityUnit('Personen-Tage (4×21)');
-                } else if (next === 'travel_main' || next === 'activities') {
-                  setQuantity('4');
-                  setQuantityUnit('Personen');
-                } else {
-                  setQuantity('1');
-                  setQuantityUnit('Pauschal');
-                }
-              }}
-              className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-medium"
-            >
-              {(Object.keys(BUDGET_CATEGORY_META) as BudgetCategory[]).map((cat) => (
-                <option key={cat} value={cat}>
-                  {BUDGET_CATEGORY_META[cat].label}
-                </option>
-              ))}
-            </select>
-            <p className="text-[11px] text-hbs-blue-dark bg-hbs-blue-soft rounded-lg px-2.5 py-1.5 mt-1.5">
-              Tipp: {BUDGET_CATEGORY_META[category].tip}
-            </p>
-          </div>
+            {helperOpen && (
+              <div className="hbs-subcard p-3.5 space-y-3 border border-hbs-blue/25">
+                <SegmentedControl
+                  layoutGroupId="budget-helper-mode"
+                  ariaLabel="Rechenhelfer wählen"
+                  compact
+                  value={helperMode}
+                  onChange={setHelperMode}
+                  options={[
+                    { id: 'currency', label: 'Fremdwährung → €' },
+                    { id: 'split', label: 'Gesamtpreis teilen' },
+                  ]}
+                />
 
-          <div>
-            <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
-              Bezeichnung
-            </label>
-            <input
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="z. B. Nachtzug Jena–Stockholm hin & zurück"
-              className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm"
-            />
-          </div>
+                {helperMode === 'currency' ? (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={foreignAmount}
+                        onChange={(e) => setForeignAmount(e.target.value)}
+                        placeholder="Betrag (z. B. 500)"
+                        className="min-h-[40px] px-2.5 rounded-xl border border-hbs-slate-border bg-white text-xs font-mono"
+                      />
+                      <select
+                        value={selectedCurrency}
+                        onChange={(e) => {
+                          const code = e.target.value;
+                          setSelectedCurrency(code);
+                          const preset = CURRENCY_PRESETS.find((p) => p.code === code);
+                          if (preset) setCustomRate(String(preset.eurPerUnit));
+                        }}
+                        className="min-h-[40px] px-2 rounded-xl border border-hbs-slate-border bg-white text-xs"
+                      >
+                        {CURRENCY_PRESETS.map((p) => (
+                          <option key={p.code} value={p.code}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="text-hbs-slate-muted">
+                        Kurs: 1 {selectedCurrency} ≈{' '}
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={customRate}
+                          onChange={(e) => setCustomRate(e.target.value)}
+                          aria-label="Wechselkurs in Euro"
+                          className="w-16 px-1.5 py-0.5 rounded border border-hbs-slate-border bg-white font-mono text-xs"
+                        />{' '}
+                        € → <strong>{formatEur(currencyResult)}</strong>
+                      </span>
+                      <KitButton
+                        type="button"
+                        variant="teal"
+                        size="sm"
+                        onClick={() => {
+                          if (currencyResult > 0) {
+                            setUnitPrice(String(currencyResult));
+                            if (!sourceNote.trim()) {
+                              setSourceNote(`${foreignAmount || '0'} ${selectedCurrency} umgerechnet`);
+                            }
+                          }
+                        }}
+                      >
+                        <ArrowDownLeft className="w-3.5 h-3.5" />
+                        <span>Übernehmen</span>
+                      </KitButton>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={splitTotal}
+                        onChange={(e) => setSplitTotal(e.target.value)}
+                        placeholder="Gesamtpreis € (z. B. 1400)"
+                        className="min-h-[40px] px-2.5 rounded-xl border border-hbs-slate-border bg-white text-xs font-mono"
+                      />
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={splitDivisor}
+                        onChange={(e) => setSplitDivisor(e.target.value)}
+                        placeholder="Durch (z. B. 7 Nächte)"
+                        className="min-h-[40px] px-2.5 rounded-xl border border-hbs-slate-border bg-white text-xs font-mono"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="text-hbs-slate-muted">
+                        Ergebnis pro Einheit: <strong>{formatEur(splitResult)}</strong>
+                      </span>
+                      <KitButton
+                        type="button"
+                        variant="teal"
+                        size="sm"
+                        onClick={() => {
+                          if (splitResult > 0) setUnitPrice(String(splitResult));
+                        }}
+                      >
+                        <ArrowDownLeft className="w-3.5 h-3.5" />
+                        <span>Übernehmen</span>
+                      </KitButton>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
-          <div className="grid grid-cols-3 gap-2">
             <div>
               <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
-                Einzelpreis (€)
+                Kategorie
+              </label>
+              <select
+                value={category}
+                onChange={(e) => {
+                  const next = e.target.value as BudgetCategory;
+                  setCategory(next);
+                  if (next === 'accommodation') {
+                    setQuantity('20');
+                    setQuantityUnit('Nächte');
+                  } else if (next === 'food') {
+                    setQuantity('84');
+                    setQuantityUnit('Personen-Tage (4×21)');
+                  } else if (next === 'travel_main' || next === 'activities') {
+                    setQuantity('4');
+                    setQuantityUnit('Personen');
+                  } else {
+                    setQuantity('1');
+                    setQuantityUnit('Pauschal');
+                  }
+                }}
+                className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-medium"
+              >
+                {(Object.keys(BUDGET_CATEGORY_META) as BudgetCategory[]).map((cat) => (
+                  <option key={cat} value={cat}>
+                    {BUDGET_CATEGORY_META[cat].label}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[11px] text-hbs-blue-dark bg-hbs-blue-soft rounded-lg px-2.5 py-1.5 mt-1.5">
+                Tipp: {BUDGET_CATEGORY_META[category].tip}
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
+                Bezeichnung
               </label>
               <input
                 type="text"
                 required
-                inputMode="decimal"
-                value={unitPrice}
-                onChange={(e) => setUnitPrice(e.target.value)}
-                placeholder="z. B. 120"
-                className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-mono"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="z. B. Nachtzug Jena–Stockholm hin & zurück"
+                className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm"
               />
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
-                Anzahl (×)
-              </label>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
+                  Einzelpreis (€)
+                </label>
+                <input
+                  type="text"
+                  required
+                  inputMode="decimal"
+                  value={unitPrice}
+                  onChange={(e) => setUnitPrice(e.target.value)}
+                  placeholder="z. B. 120"
+                  className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
+                  Anzahl (×)
+                </label>
+                <input
+                  type="text"
+                  required
+                  inputMode="decimal"
+                  value={quantity}
+                  onChange={(e) => setQuantity(e.target.value)}
+                  className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
+                  Einheit
+                </label>
+                <input
+                  type="text"
+                  value={quantityUnit}
+                  onChange={(e) => setQuantityUnit(e.target.value)}
+                  placeholder="Personen / Nächte"
+                  className="w-full min-h-[44px] px-2.5 rounded-xl border border-hbs-slate-border bg-white text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="hbs-subcard px-3.5 py-2.5 flex items-center justify-between">
+              <span className="text-xs font-medium text-hbs-slate-muted">
+                Dein Rechenweg: {parsedUnitPrice.toLocaleString('de-DE')} € × {parsedQty} (
+                {quantityUnit})
+              </span>
+              <span className="font-mono-geist text-sm font-bold text-hbs-blue-dark tabular-nums">
+                = {formatEur(previewLineTotal)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <input
                 type="text"
-                required
-                inputMode="decimal"
-                value={quantity}
-                onChange={(e) => setQuantity(e.target.value)}
-                className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-mono"
+                value={sourceNote}
+                onChange={(e) => setSourceNote(e.target.value)}
+                placeholder="Quelle / Begründung (optional)"
+                className="w-full min-h-[42px] px-3 rounded-xl border border-hbs-slate-border bg-white text-xs sm:text-sm"
               />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
-                Einheit
-              </label>
               <input
                 type="text"
-                value={quantityUnit}
-                onChange={(e) => setQuantityUnit(e.target.value)}
-                placeholder="Personen / Nächte"
-                className="w-full min-h-[44px] px-2.5 rounded-xl border border-hbs-slate-border bg-white text-xs"
+                value={sourceUrl}
+                onChange={(e) => setSourceUrl(e.target.value)}
+                placeholder="Link https://... (optional)"
+                className="w-full min-h-[42px] px-3 rounded-xl border border-hbs-slate-border bg-white text-xs sm:text-sm"
               />
             </div>
-          </div>
 
-          <div className="hbs-subcard px-3.5 py-2.5 flex items-center justify-between">
-            <span className="text-xs font-medium text-hbs-slate-muted">
-              Dein Rechenweg: {parsedUnitPrice.toLocaleString('de-DE')} € × {parsedQty} ({quantityUnit})
-            </span>
-            <span className="font-mono-geist text-sm font-bold text-hbs-blue-dark tabular-nums">
-              = {formatEur(previewLineTotal)}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <input
-              type="text"
-              value={sourceNote}
-              onChange={(e) => setSourceNote(e.target.value)}
-              placeholder="Quelle / Begründung (optional)"
-              className="w-full min-h-[42px] px-3 rounded-xl border border-hbs-slate-border bg-white text-xs sm:text-sm"
-            />
-            <input
-              type="text"
-              value={sourceUrl}
-              onChange={(e) => setSourceUrl(e.target.value)}
-              placeholder="Link https://... (optional)"
-              className="w-full min-h-[42px] px-3 rounded-xl border border-hbs-slate-border bg-white text-xs sm:text-sm"
-            />
-          </div>
-
-          <KitButton type="submit" variant="primary" className="w-full">
-            <Plus className="w-4 h-4" />
-            <span>Ins Kassenbuch eintragen</span>
-          </KitButton>
-        </form>
+            <KitButton type="submit" variant="primary" className="w-full">
+              <Plus className="w-4 h-4" />
+              <span>Ins Kassenbuch eintragen</span>
+            </KitButton>
+          </form>
+        </div>
 
         {/* Liste der Posten */}
         <div className="xl:col-span-7 hbs-card p-4 sm:p-5 space-y-4">

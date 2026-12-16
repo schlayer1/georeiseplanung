@@ -18,7 +18,11 @@ import {
   saveProject,
 } from './projectStorage';
 import { generateStudentCode } from './studentAuth';
-import { TRIP_CONSTRAINTS, TripProject } from '../types/trip';
+import {
+  EMPTY_GEO_PROFILE,
+  TRIP_CONSTRAINTS,
+  TripProject,
+} from '../types/trip';
 
 export const TRIPS_COLLECTION = 'georeiseplanung_trips';
 
@@ -47,10 +51,15 @@ function normalizeRemoteTrip(raw: Record<string, unknown>, fallbackCode: string)
   });
 
   const rawDays = Array.isArray(raw.days) ? raw.days : [];
+  const rawGeo =
+    raw.geoProfile && typeof raw.geoProfile === 'object'
+      ? (raw.geoProfile as Partial<TripProject['geoProfile']>)
+      : {};
   return {
     ...base,
     ...(raw as Partial<TripProject>),
     studentCode: code,
+    geoProfile: { ...EMPTY_GEO_PROFILE, ...rawGeo },
     days:
       rawDays.length === TRIP_CONSTRAINTS.TOTAL_DAYS
         ? (rawDays as TripProject['days'])

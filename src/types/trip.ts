@@ -16,6 +16,32 @@ export type BudgetCategory =
   | 'activities'
   | 'buffer';
 
+export type DayType =
+  | 'Anreisetag'
+  | 'Stadterkundung'
+  | 'Natur & Ausflug'
+  | 'Strand & Ruhetag'
+  | 'Reisetag'
+  | 'Abreisetag';
+
+export const DAY_TYPE_OPTIONS: DayType[] = [
+  'Anreisetag',
+  'Stadterkundung',
+  'Natur & Ausflug',
+  'Strand & Ruhetag',
+  'Reisetag',
+  'Abreisetag',
+];
+
+export interface GeoProfile {
+  continent: string;
+  countryAndCapital: string;
+  climateAndWeather: string;
+  language: string;
+  currency: string;
+  timeZoneDiff: string;
+}
+
 export interface TripStop {
   id: string;
   order: number;
@@ -41,6 +67,7 @@ export interface DayActivity {
 export interface TripDay {
   dayNumber: number;
   stopId?: string;
+  dayType?: DayType;
   accommodation: string;
   transportNote: string;
   activities: DayActivity[];
@@ -70,6 +97,7 @@ export interface ResearchCard {
   notes: string;
   assignedDay?: number;
   addedToBudget: boolean;
+  addedToPlanner?: boolean;
   createdAt: string;
 }
 
@@ -77,12 +105,16 @@ export interface TripProject {
   id: string;
   studentCode: string;
   studentName: string;
+  partnerName?: string;
   className: string;
   groupMembers: string;
   tripTitle: string;
   startOrigin: string;
   travelSeason: string;
   motivation: string;
+  geoProfile?: GeoProfile;
+  teacherFeedback?: string;
+  teacherFeedbackAt?: string;
   stops: TripStop[];
   days: TripDay[];
   budgetItems: BudgetItem[];
@@ -91,6 +123,15 @@ export interface TripProject {
   createdAt?: string;
   updatedAt: string;
 }
+
+export const EMPTY_GEO_PROFILE: GeoProfile = {
+  continent: '',
+  countryAndCapital: '',
+  climateAndWeather: '',
+  language: '',
+  currency: '',
+  timeZoneDiff: '',
+};
 
 export const BUDGET_CATEGORY_META: Record<
   BudgetCategory,

@@ -2,6 +2,7 @@ import React, { useMemo, useRef } from 'react';
 import {
   Download,
   FileText,
+  Presentation,
   Printer,
   Upload,
 } from 'lucide-react';
@@ -17,6 +18,7 @@ import {
 import {
   BUDGET_CATEGORY_META,
   BudgetCategory,
+  EMPTY_GEO_PROFILE,
   TRANSPORT_MODE_META,
   TRIP_CONSTRAINTS,
   TripProject,
@@ -27,12 +29,14 @@ interface PrintDossierScreenProps {
   project: TripProject;
   onImportProject?: (imported: TripProject) => void;
   onNotify?: (msg: string, tone?: 'teal' | 'amber' | 'danger' | 'blue') => void;
+  onOpenPresentation?: () => void;
 }
 
 export const PrintDossierScreen: React.FC<PrintDossierScreenProps> = ({
   project,
   onImportProject,
   onNotify,
+  onOpenPresentation,
 }) => {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const summary = useMemo(() => calculateBudgetSummary(project), [project]);
@@ -41,6 +45,7 @@ export const PrintDossierScreen: React.FC<PrintDossierScreenProps> = ({
     () => [...project.stops].sort((a, b) => a.order - b.order),
     [project.stops]
   );
+  const geo = { ...EMPTY_GEO_PROFILE, ...(project.geoProfile || {}) };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -71,12 +76,18 @@ export const PrintDossierScreen: React.FC<PrintDossierScreenProps> = ({
               Reise-Dossier & Abgabe (DIN A4)
             </h2>
             <p className="text-xs text-hbs-slate-muted">
-              Drucke dein Exposé als PDF für den Vortrag oder sichere deinen Stand als `.json`-Datei.
+              Drucke dein Exposé als PDF, starte den Smartboard-Vortrag oder sichere als `.json`-Datei.
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {onOpenPresentation && (
+            <KitButton type="button" variant="action" size="sm" onClick={onOpenPresentation}>
+              <Presentation className="w-4 h-4" />
+              <span>Präsentation</span>
+            </KitButton>
+          )}
           {onImportProject && (
             <>
               <input
@@ -136,8 +147,15 @@ export const PrintDossierScreen: React.FC<PrintDossierScreenProps> = ({
                 {project.tripTitle.trim() || '3-Wochen-Reiseplanung (Entwurf)'}
               </h1>
               <div className="text-xs text-hbs-slate-muted mt-0.5">
-                Erstellt von: <strong>{project.studentName}</strong> ({project.studentCode}) ·{' '}
-                Gruppe: {project.groupMembers} · Reisezeit: {project.travelSeason}
+                Erstellt von: <strong>{project.studentName}</strong>
+                {project.partnerName ? (
+                  <>
+                    {' '}
+                    & <strong>{project.partnerName}</strong>
+                  </>
+                ) : null}{' '}
+                ({project.studentCode}) · Gruppe: {project.groupMembers} · Reisezeit:{' '}
+                {project.travelSeason}
               </div>
             </div>
           </div>
@@ -198,6 +216,39 @@ export const PrintDossierScreen: React.FC<PrintDossierScreenProps> = ({
           </div>
         </div>
 
+        {/* Geografie-Steckbrief */}
+        <div className="p-4 rounded-xl bg-hbs-bg border border-hbs-blue/15 print-avoid-break space-y-2">
+          <div className="text-xs font-bold uppercase tracking-wider text-hbs-teal-deep">
+            Geografie-Steckbrief des Reiseziels
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+            <div>
+              <span className="text-hbs-slate-muted">Kontinent: </span>
+              <strong className="text-hbs-slate-dark">{geo.continent || '—'}</strong>
+            </div>
+            <div>
+              <span className="text-hbs-slate-muted">Land/Hauptstadt: </span>
+              <strong className="text-hbs-slate-dark">{geo.countryAndCapital || '—'}</strong>
+            </div>
+            <div>
+              <span className="text-hbs-slate-muted">Sprache: </span>
+              <strong className="text-hbs-slate-dark">{geo.language || '—'}</strong>
+            </div>
+            <div>
+              <span className="text-hbs-slate-muted">Währung: </span>
+              <strong className="text-hbs-slate-dark">{geo.currency || '—'}</strong>
+            </div>
+            <div>
+              <span className="text-hbs-slate-muted">Klima/Wetter: </span>
+              <strong className="text-hbs-slate-dark">{geo.climateAndWeather || '—'}</strong>
+            </div>
+            <div>
+              <span className="text-hbs-slate-muted">Zeitunterschied: </span>
+              <strong className="text-hbs-slate-dark">{geo.timeZoneDiff || '—'}</strong>
+            </div>
+          </div>
+        </div>
+
         {/* Begründung */}
         <div className="p-4 rounded-xl bg-hbs-blue-soft border border-hbs-blue/15 print-avoid-break">
           <div className="text-xs font-bold uppercase tracking-wider text-hbs-blue-dark mb-1">
@@ -207,6 +258,17 @@ export const PrintDossierScreen: React.FC<PrintDossierScreenProps> = ({
             {project.motivation.trim() || 'Noch keine schriftliche Begründung eingetragen.'}
           </p>
         </div>
+
+        {project.teacherFeedback && project.teacherFeedback.trim() && (
+          <div className="p-4 rounded-xl bg-hbs-teal-light border border-hbs-teal/25 print-avoid-break">
+            <div className="text-xs font-bold uppercase tracking-wider text-hbs-teal-deep mb-1">
+              Rückmeldung der Lehrkraft
+            </div>
+            <p className="text-sm text-hbs-slate-dark whitespace-pre-line">
+              {project.teacherFeedback}
+            </p>
+          </div>
+        )}
 
         {/* Reiseroute & Verkehrsmittel */}
         <div className="space-y-2 print-avoid-break">
@@ -308,10 +370,13 @@ export const PrintDossierScreen: React.FC<PrintDossierScreenProps> = ({
                   key={day.dayNumber}
                   className="p-2.5 rounded-xl border border-hbs-blue/15 text-[11px] space-y-1 print-avoid-break"
                 >
-                  <div className="flex items-center justify-between font-bold text-hbs-slate-dark">
-                    <span>Tag {day.dayNumber}</span>
+                  <div className="flex items-center justify-between font-bold text-hbs-slate-dark gap-1">
+                    <span>
+                      Tag {day.dayNumber}
+                      {day.dayType ? ` · ${day.dayType}` : ''}
+                    </span>
                     {matchedStop && (
-                      <span className="text-hbs-blue truncate max-w-[130px]">
+                      <span className="text-hbs-blue truncate max-w-[110px]">
                         {matchedStop.name}
                       </span>
                     )}
