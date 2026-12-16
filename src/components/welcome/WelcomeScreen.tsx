@@ -155,43 +155,43 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
 
         {/* Euer Auftrag */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="hbs-subcard p-4 flex items-center gap-3">
+          <div className="hbs-subcard p-4 flex items-center gap-3 min-w-0">
             <span className="w-10 h-10 rounded-xl bg-hbs-blue-soft text-hbs-blue-dark flex items-center justify-center shrink-0">
               <Wallet className="w-5 h-5" />
             </span>
-            <div>
+            <div className="min-w-0">
               <div className="font-mono-geist text-[10px] uppercase tracking-wider text-hbs-slate-muted">
                 Maximalbudget
               </div>
-              <div className="text-lg font-bold text-hbs-slate-dark font-outfit">
+              <div className="text-base lg:text-lg font-bold text-hbs-slate-dark font-outfit tabular-nums">
                 {formatEur(classConfig.maxBudgetEur)}
               </div>
             </div>
           </div>
 
-          <div className="hbs-subcard p-4 flex items-center gap-3">
+          <div className="hbs-subcard p-4 flex items-center gap-3 min-w-0">
             <span className="w-10 h-10 rounded-xl bg-hbs-teal-light text-hbs-teal-deep flex items-center justify-center shrink-0">
               <Compass className="w-5 h-5" />
             </span>
-            <div>
+            <div className="min-w-0">
               <div className="font-mono-geist text-[10px] uppercase tracking-wider text-hbs-slate-muted">
                 Reisegruppe
               </div>
-              <div className="text-lg font-bold text-hbs-slate-dark font-outfit">
+              <div className="text-base lg:text-lg font-bold text-hbs-slate-dark font-outfit">
                 {classConfig.personCount} Personen
               </div>
             </div>
           </div>
 
-          <div className="hbs-subcard p-4 flex items-center gap-3">
+          <div className="hbs-subcard p-4 flex items-center gap-3 min-w-0">
             <span className="w-10 h-10 rounded-xl bg-hbs-amber-light text-hbs-amber-dark flex items-center justify-center shrink-0">
               <CalendarDays className="w-5 h-5" />
             </span>
-            <div>
+            <div className="min-w-0">
               <div className="font-mono-geist text-[10px] uppercase tracking-wider text-hbs-slate-muted">
                 Reisedauer
               </div>
-              <div className="text-lg font-bold text-hbs-slate-dark font-outfit">
+              <div className="text-base lg:text-lg font-bold text-hbs-slate-dark font-outfit">
                 {durationLabel}
               </div>
             </div>

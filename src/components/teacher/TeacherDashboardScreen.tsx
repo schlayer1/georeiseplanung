@@ -388,8 +388,8 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
-              <div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+              <div className="lg:col-span-3">
                 <label
                   htmlFor="teacher-config-budget"
                   className="block text-xs font-semibold text-hbs-slate-dark mb-1"
@@ -408,7 +408,7 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
                 />
               </div>
 
-              <div>
+              <div className="lg:col-span-3">
                 <label
                   htmlFor="teacher-config-days"
                   className="block text-xs font-semibold text-hbs-slate-dark mb-1"
@@ -426,7 +426,7 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
                 />
               </div>
 
-              <div>
+              <div className="lg:col-span-2">
                 <label
                   htmlFor="teacher-config-persons"
                   className="block text-xs font-semibold text-hbs-slate-dark mb-1"
@@ -444,10 +444,10 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
                 />
               </div>
 
-              <div className="flex items-center gap-2">
-                <KitButton type="submit" variant="teal" disabled={savingConfig} className="flex-1">
-                  <Save className="w-4 h-4" />
-                  <span>
+              <div className="lg:col-span-4 flex items-center gap-2 min-w-0">
+                <KitButton type="submit" variant="teal" disabled={savingConfig} className="flex-1 min-w-0">
+                  <Save className="w-4 h-4 shrink-0" />
+                  <span className="truncate">
                     {savingConfig ? 'Speichert…' : `Für ${activeEditClass.name} speichern`}
                   </span>
                 </KitButton>

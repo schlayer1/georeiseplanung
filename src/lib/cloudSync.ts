@@ -126,17 +126,19 @@ export async function fetchSchoolClassesFromCloud(): Promise<{
     const snapshot = await getDocs(collection(firestoreDb, CLASSES_COLLECTION));
     if (snapshot.empty) {
       const defaults = createDefaultClassesList();
-      for (const cls of defaults) {
-        await setDoc(doc(firestoreDb, CLASSES_COLLECTION, cls.id), {
-          id: cls.id,
-          name: cls.name,
-          maxBudgetEur: cls.maxBudgetEur,
-          totalDays: cls.totalDays,
-          personCount: cls.personCount,
-          createdAt: cls.createdAt,
-          updatedAt: cls.updatedAt,
-        });
-      }
+      await Promise.all(
+        defaults.map((cls) =>
+          setDoc(doc(firestoreDb!, CLASSES_COLLECTION, cls.id), {
+            id: cls.id,
+            name: cls.name,
+            maxBudgetEur: cls.maxBudgetEur,
+            totalDays: cls.totalDays,
+            personCount: cls.personCount,
+            createdAt: cls.createdAt,
+            updatedAt: cls.updatedAt,
+          })
+        )
+      );
       const saved = saveCachedClassesList(defaults);
       return { classes: saved, cloudAvailable: true };
     }
