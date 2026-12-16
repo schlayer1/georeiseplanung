@@ -10,7 +10,7 @@ service cloud.firestore {
     // Shared Firebase project: "digitalerunterricht"
     // Served apps:
     //   1. "grundgesetzmappe" (collections: settings, submissions)
-    //   2. "Reiseplanungsapp Geo" (collections: georeiseplanung_settings, georeiseplanung_trips)
+    //   2. "Reiseplanungsapp Geo" (collections: georeiseplanung_settings, georeiseplanung_classes, georeiseplanung_trips)
     //
     // Auth model:
     //   All clients (students and teacher) authenticate via Firebase
@@ -62,6 +62,17 @@ service cloud.firestore {
     //   - totalDays: int (required, 1..60) - Trip duration in days
     //   - personCount: int (required, 1..20) - Group size (traveling persons)
     //   - updatedAt: string (optional, 0..64 chars) - ISO timestamp of last update
+    //
+    // Collection: georeiseplanung_classes (Reiseplanungsapp Geo)
+    // Document ID: {classId} matching ^[a-zA-Z0-9_-]{1,24}$
+    // Fields:
+    //   - id: string (required, 1..24 chars, must match doc ID, immutable) - Normalized class ID
+    //   - name: string (required, 1..24 chars) - Display name of the class (e.g., "6a")
+    //   - maxBudgetEur: number (required, 100..250000) - Class budget limit in EUR
+    //   - totalDays: int (required, 1..60) - Trip duration in days
+    //   - personCount: int (required, 1..20) - Group size (traveling persons)
+    //   - createdAt: string (optional, 0..64 chars, immutable once set) - ISO creation timestamp
+    //   - updatedAt: string (required, 1..64 chars) - ISO timestamp of last update
     //
     // Collection: georeiseplanung_trips (Reiseplanungsapp Geo)
     // Document ID: {studentCode} matching ^[A-Z0-9_-]{2,24}$
@@ -152,6 +163,10 @@ service cloud.firestore {
       return studentCode.matches('^[A-Z0-9_-]{2,24}$');
     }
 
+    function isValidClassDocId(classId) {
+      return classId.matches('^[a-zA-Z0-9_-]{1,24}$');
+    }
+
     // ===============================================================
     // Domain Validators
     // ===============================================================
@@ -178,6 +193,40 @@ service cloud.firestore {
         data.personCount >= 1 &&
         data.personCount <= 20 &&
         isValidOptionalString('updatedAt', 0, 64);
+    }
+
+    function isValidGeoClassEntry(data, classId) {
+      return hasOnlyAllowedFields([
+          'id',
+          'name',
+          'maxBudgetEur',
+          'totalDays',
+          'personCount',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'id',
+          'name',
+          'maxBudgetEur',
+          'totalDays',
+          'personCount',
+          'updatedAt'
+        ]) &&
+        validStringLength('id', 1, 24) &&
+        data.id == classId &&
+        validStringLength('name', 1, 24) &&
+        data.maxBudgetEur is number &&
+        data.maxBudgetEur >= 100 &&
+        data.maxBudgetEur <= 250000 &&
+        data.totalDays is int &&
+        data.totalDays >= 1 &&
+        data.totalDays <= 60 &&
+        data.personCount is int &&
+        data.personCount >= 1 &&
+        data.personCount <= 20 &&
+        isValidOptionalString('createdAt', 0, 64) &&
+        validStringLength('updatedAt', 1, 64);
     }
 
     function isValidSubmission(data, studentCode) {
@@ -370,6 +419,21 @@ service cloud.firestore {
         settingId == 'classConfig' &&
         isValidGeoClassConfig(request.resource.data);
       allow delete: if false;
+    }
+
+    match /georeiseplanung_classes/{classId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+        isValidClassDocId(classId) &&
+        isValidGeoClassEntry(request.resource.data, classId);
+      allow update: if isAuthenticated() &&
+        isValidClassDocId(classId) &&
+        isValidGeoClassEntry(request.resource.data, classId) &&
+        (!('createdAt' in resource.data) ||
+         ('createdAt' in request.resource.data &&
+          request.resource.data.createdAt == resource.data.createdAt));
+      allow delete: if isAuthenticated() &&
+        isValidClassDocId(classId);
     }
 
     match /georeiseplanung_trips/{studentCode} {

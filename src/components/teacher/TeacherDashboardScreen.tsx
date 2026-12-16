@@ -6,71 +6,131 @@ import {
   GraduationCap,
   Key,
   MessageSquareText,
+  Plus,
   Save,
   Search,
   SlidersHorizontal,
   Trash2,
   Upload,
 } from 'lucide-react';
+import { parseImportedProjectJson, resolveClassConfig } from '../../lib/projectStorage';
 import {
   calculateBudgetSummary,
   evaluateRealism,
   formatEur,
 } from '../../lib/realism';
-import { parseImportedProjectJson } from '../../lib/projectStorage';
 import {
-  ClassTripConfig,
   formatDurationLabel,
+  SchoolClassConfig,
   TripProject,
 } from '../../types/trip';
 import { KitButton, StatusPill } from '../ui/Primitives';
 
 interface TeacherDashboardScreenProps {
   projects: TripProject[];
-  classConfig: ClassTripConfig;
-  onSaveClassConfig: (config: ClassTripConfig) => Promise<void> | void;
+  schoolClasses: SchoolClassConfig[];
+  onSaveClass: (input: {
+    id?: string;
+    name: string;
+    maxBudgetEur: number;
+    totalDays: number;
+    personCount: number;
+    createdAt?: string;
+  }) => Promise<void> | void;
+  onDeleteClass: (classId: string) => Promise<void> | void;
   onImportProjects: (imported: TripProject[]) => void;
   onInspectProject: (project: TripProject) => void;
   onDeleteProject: (studentCode: string) => void;
   onSaveFeedback: (studentCode: string, feedback: string) => Promise<void> | void;
+  onChangeStudentClass: (studentCode: string, nextClassName: string) => Promise<void> | void;
 }
 
 export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
   projects,
-  classConfig,
-  onSaveClassConfig,
+  schoolClasses,
+  onSaveClass,
+  onDeleteClass,
   onImportProjects,
   onInspectProject,
   onDeleteProject,
   onSaveFeedback,
+  onChangeStudentClass,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
+  const [classFilter, setClassFilter] = useState<string>('all');
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [editingFeedbackCode, setEditingFeedbackCode] = useState<string | null>(null);
   const [feedbackDraft, setFeedbackDraft] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Class Config Editor State
-  const [budgetDraft, setBudgetDraft] = useState(String(classConfig.maxBudgetEur));
-  const [daysDraft, setDaysDraft] = useState(String(classConfig.totalDays));
-  const [personsDraft, setPersonsDraft] = useState(String(classConfig.personCount));
+  // Klassen-Editor State
+  const [selectedEditClassId, setSelectedEditClassId] = useState<string>(
+    schoolClasses[0]?.id || '6a'
+  );
+  const activeEditClass = useMemo(
+    () => schoolClasses.find((c) => c.id === selectedEditClassId) || schoolClasses[0],
+    [schoolClasses, selectedEditClassId]
+  );
+
+  const [budgetDraft, setBudgetDraft] = useState(
+    String(activeEditClass?.maxBudgetEur ?? 15000)
+  );
+  const [daysDraft, setDaysDraft] = useState(String(activeEditClass?.totalDays ?? 21));
+  const [personsDraft, setPersonsDraft] = useState(String(activeEditClass?.personCount ?? 4));
   const [savingConfig, setSavingConfig] = useState(false);
 
-  useEffect(() => {
-    setBudgetDraft(String(classConfig.maxBudgetEur));
-    setDaysDraft(String(classConfig.totalDays));
-    setPersonsDraft(String(classConfig.personCount));
-  }, [classConfig.maxBudgetEur, classConfig.totalDays, classConfig.personCount]);
+  // Neue Klasse anlegen
+  const [newClassOpen, setNewClassOpen] = useState(false);
+  const [newClassName, setNewClassName] = useState('');
+  const [newClassBudget, setNewClassBudget] = useState('15000');
+  const [newClassDays, setNewClassDays] = useState('21');
+  const [newClassPersons, setNewClassPersons] = useState('4');
 
-  const handleConfigSubmit = async (e: React.FormEvent) => {
+  useEffect(() => {
+    if (!activeEditClass) return;
+    setSelectedEditClassId(activeEditClass.id);
+    setBudgetDraft(String(activeEditClass.maxBudgetEur));
+    setDaysDraft(String(activeEditClass.totalDays));
+    setPersonsDraft(String(activeEditClass.personCount));
+  }, [activeEditClass?.id, activeEditClass?.maxBudgetEur, activeEditClass?.totalDays, activeEditClass?.personCount]);
+
+  const handleSaveSelectedClass = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!activeEditClass) return;
     const maxBudgetEur = Math.max(100, Math.min(250000, Math.round(Number(budgetDraft) || 15000)));
     const totalDays = Math.max(1, Math.min(60, Math.round(Number(daysDraft) || 21)));
     const personCount = Math.max(1, Math.min(20, Math.round(Number(personsDraft) || 4)));
+
     setSavingConfig(true);
     try {
-      await onSaveClassConfig({ maxBudgetEur, totalDays, personCount });
+      await onSaveClass({
+        id: activeEditClass.id,
+        name: activeEditClass.name,
+        maxBudgetEur,
+        totalDays,
+        personCount,
+        createdAt: activeEditClass.createdAt,
+      });
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  const handleCreateNewClass = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = newClassName.trim();
+    if (!clean) return;
+    setSavingConfig(true);
+    try {
+      await onSaveClass({
+        name: clean,
+        maxBudgetEur: Math.max(100, Math.min(250000, Math.round(Number(newClassBudget) || 15000))),
+        totalDays: Math.max(1, Math.min(60, Math.round(Number(newClassDays) || 21))),
+        personCount: Math.max(1, Math.min(20, Math.round(Number(newClassPersons) || 4))),
+      });
+      setNewClassName('');
+      setNewClassOpen(false);
     } finally {
       setSavingConfig(false);
     }
@@ -78,8 +138,14 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
 
   const filtered = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    if (!q) return projects;
     return projects.filter((p) => {
+      if (
+        classFilter !== 'all' &&
+        p.className.trim().toLowerCase() !== classFilter.trim().toLowerCase()
+      ) {
+        return false;
+      }
+      if (!q) return true;
       const stopNames = p.stops.map((s) => `${s.name} ${s.country}`).join(' ').toLowerCase();
       return (
         p.studentName.toLowerCase().includes(q) ||
@@ -90,7 +156,7 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
         stopNames.includes(q)
       );
     });
-  }, [projects, searchTerm]);
+  }, [projects, searchTerm, classFilter]);
 
   const handleMultiUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -130,10 +196,11 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
           </div>
           <div>
             <h2 className="text-lg sm:text-xl font-bold text-hbs-slate-dark">
-              Lehrkraft-Dashboard · Vorgaben, Kürzel & Abgaben
+              Lehrkraft-Dashboard · Klassen, Vorgaben & Abgaben
             </h2>
             <p className="text-xs sm:text-sm text-hbs-slate-muted">
-              Stelle Budget & Reisedauer für die Klasse ein, gib Feedback oder prüfe fertige Dossiers.
+              Lege Klassen an, stelle Budget & Reisedauer klassenscharf ein, gib Feedback oder prüfe
+              fertige Dossiers.
             </p>
           </div>
         </div>
@@ -158,108 +225,247 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
         </div>
       </div>
 
-      {/* Klassen-Vorgaben (Budget & Reisedauer) */}
-      <form onSubmit={handleConfigSubmit} className="hbs-card p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      {/* Klassen anlegen & klassenscharfe Vorgaben */}
+      <div className="hbs-card p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <SlidersHorizontal className="w-5 h-5 text-hbs-blue" />
             <div>
               <h3 className="text-base font-bold text-hbs-slate-dark">
-                Klassen-Vorgaben vor dem Planungsstart festlegen
+                Klassen verwalten & Budget/Reisedauer klassenscharf festlegen
               </h3>
               <p className="text-xs text-hbs-slate-muted">
-                Aktuell aktiv:{' '}
-                <strong>{formatEur(classConfig.maxBudgetEur)}</strong> ·{' '}
-                <strong>{formatDurationLabel(classConfig.totalDays)}</strong> ·{' '}
-                <strong>{classConfig.personCount} Personen</strong>
+                Wähle eine Klasse aus, um deren eigenes Budget, die Reisedauer und Gruppengröße zu
+                speichern.
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
-            {[
-              { label: 'Standard (15.000 € · 21 T.)', budget: '15000', days: '21', persons: '4' },
-              { label: '2 Wochen (9.500 € · 14 T.)', budget: '9500', days: '14', persons: '4' },
-              { label: '1 Woche (4.500 € · 7 T.)', budget: '4500', days: '7', persons: '4' },
-            ].map((preset) => (
-              <button
-                key={preset.label}
-                type="button"
-                onClick={() => {
-                  setBudgetDraft(preset.budget);
-                  setDaysDraft(preset.days);
-                  setPersonsDraft(preset.persons);
-                }}
-                className="min-h-[34px] px-2.5 rounded-full bg-hbs-blue-soft text-hbs-blue-dark text-xs font-semibold hover:bg-hbs-blue/15 cursor-pointer"
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
-          <div>
-            <label
-              htmlFor="teacher-config-budget"
-              className="block text-xs font-semibold text-hbs-slate-dark mb-1"
-            >
-              Budget-Limit (€)
-            </label>
-            <input
-              id="teacher-config-budget"
-              type="number"
-              min={100}
-              max={250000}
-              step={100}
-              value={budgetDraft}
-              onChange={(e) => setBudgetDraft(e.target.value)}
-              className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-mono font-bold"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="teacher-config-days"
-              className="block text-xs font-semibold text-hbs-slate-dark mb-1"
-            >
-              Reisedauer in Tagen ({formatDurationLabel(parsedDaysPreview)})
-            </label>
-            <input
-              id="teacher-config-days"
-              type="number"
-              min={1}
-              max={60}
-              value={daysDraft}
-              onChange={(e) => setDaysDraft(e.target.value)}
-              className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-mono font-bold"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="teacher-config-persons"
-              className="block text-xs font-semibold text-hbs-slate-dark mb-1"
-            >
-              Personenanzahl
-            </label>
-            <input
-              id="teacher-config-persons"
-              type="number"
-              min={1}
-              max={20}
-              value={personsDraft}
-              onChange={(e) => setPersonsDraft(e.target.value)}
-              className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-mono font-bold"
-            />
-          </div>
-
-          <KitButton type="submit" variant="teal" disabled={savingConfig} className="w-full">
-            <Save className="w-4 h-4" />
-            <span>{savingConfig ? 'Speichert…' : 'Vorgaben speichern'}</span>
+          <KitButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => setNewClassOpen((v) => !v)}
+          >
+            <Plus className="w-4 h-4" />
+            <span>Neue Klasse anlegen</span>
           </KitButton>
         </div>
-      </form>
+
+        {/* Neue Klasse Formular */}
+        {newClassOpen && (
+          <form
+            onSubmit={handleCreateNewClass}
+            className="hbs-subcard p-4 space-y-3 border border-hbs-teal/35"
+          >
+            <div className="text-xs font-bold text-hbs-teal-deep uppercase tracking-wider">
+              Neue Klasse anlegen
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5 items-end">
+              <div>
+                <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
+                  Klassenname
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newClassName}
+                  onChange={(e) => setNewClassName(e.target.value)}
+                  placeholder="z. B. 6d oder 7a"
+                  maxLength={20}
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
+                  Budget (€)
+                </label>
+                <input
+                  type="number"
+                  min={100}
+                  max={250000}
+                  step={100}
+                  value={newClassBudget}
+                  onChange={(e) => setNewClassBudget(e.target.value)}
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
+                  Tage
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  value={newClassDays}
+                  onChange={(e) => setNewClassDays(e.target.value)}
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
+                  Personen
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={newClassPersons}
+                  onChange={(e) => setNewClassPersons(e.target.value)}
+                  className="w-full min-h-[42px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-mono"
+                />
+              </div>
+              <KitButton type="submit" variant="teal" disabled={savingConfig}>
+                <Plus className="w-4 h-4" />
+                <span>Anlegen</span>
+              </KitButton>
+            </div>
+          </form>
+        )}
+
+        {/* Klassen-Auswahl-Karten */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+          {schoolClasses.map((cls) => {
+            const active = cls.id === activeEditClass?.id;
+            const countInClass = projects.filter(
+              (p) => p.className.trim().toLowerCase() === cls.name.trim().toLowerCase()
+            ).length;
+            return (
+              <button
+                key={cls.id}
+                type="button"
+                onClick={() => setSelectedEditClassId(cls.id)}
+                className={`p-3 rounded-2xl text-left border transition cursor-pointer ${
+                  active
+                    ? 'bg-hbs-blue-soft border-hbs-blue shadow-xs'
+                    : 'bg-white border-hbs-blue/15 hover:border-hbs-blue/40'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-hbs-slate-dark">Klasse {cls.name}</span>
+                  <span className="font-mono-geist text-[10px] px-2 py-0.5 rounded-full bg-white text-hbs-slate-muted border border-hbs-blue/15">
+                    {countInClass} Projekt{countInClass === 1 ? '' : 'e'}
+                  </span>
+                </div>
+                <div className="text-xs font-mono-geist font-semibold text-hbs-blue-dark mt-1">
+                  {formatEur(cls.maxBudgetEur)} · {cls.totalDays} T. · {cls.personCount} P.
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Editor für ausgewählte Klasse */}
+        {activeEditClass && (
+          <form
+            onSubmit={handleSaveSelectedClass}
+            className="hbs-subcard p-4 space-y-3 border border-hbs-blue/20"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="text-sm font-bold text-hbs-slate-dark">
+                Vorgaben bearbeiten für <span className="text-hbs-blue">Klasse {activeEditClass.name}</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { label: 'Standard (15.000 € · 21 T.)', budget: '15000', days: '21', persons: '4' },
+                  { label: '2 Wochen (9.500 € · 14 T.)', budget: '9500', days: '14', persons: '4' },
+                  { label: '1 Woche (4.500 € · 7 T.)', budget: '4500', days: '7', persons: '4' },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      setBudgetDraft(preset.budget);
+                      setDaysDraft(preset.days);
+                      setPersonsDraft(preset.persons);
+                    }}
+                    className="min-h-[32px] px-2.5 rounded-full bg-white border border-hbs-blue/20 text-hbs-blue-dark text-xs font-semibold hover:bg-hbs-blue-soft cursor-pointer"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+              <div>
+                <label
+                  htmlFor="teacher-config-budget"
+                  className="block text-xs font-semibold text-hbs-slate-dark mb-1"
+                >
+                  Budget-Limit (€) für {activeEditClass.name}
+                </label>
+                <input
+                  id="teacher-config-budget"
+                  type="number"
+                  min={100}
+                  max={250000}
+                  step={100}
+                  value={budgetDraft}
+                  onChange={(e) => setBudgetDraft(e.target.value)}
+                  className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-mono font-bold"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="teacher-config-days"
+                  className="block text-xs font-semibold text-hbs-slate-dark mb-1"
+                >
+                  Reisedauer ({formatDurationLabel(parsedDaysPreview)})
+                </label>
+                <input
+                  id="teacher-config-days"
+                  type="number"
+                  min={1}
+                  max={60}
+                  value={daysDraft}
+                  onChange={(e) => setDaysDraft(e.target.value)}
+                  className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-mono font-bold"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="teacher-config-persons"
+                  className="block text-xs font-semibold text-hbs-slate-dark mb-1"
+                >
+                  Personenanzahl
+                </label>
+                <input
+                  id="teacher-config-persons"
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={personsDraft}
+                  onChange={(e) => setPersonsDraft(e.target.value)}
+                  className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-mono font-bold"
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <KitButton type="submit" variant="teal" disabled={savingConfig} className="flex-1">
+                  <Save className="w-4 h-4" />
+                  <span>
+                    {savingConfig ? 'Speichert…' : `Für ${activeEditClass.name} speichern`}
+                  </span>
+                </KitButton>
+                {schoolClasses.length > 1 && (
+                  <button
+                    type="button"
+                    aria-label={`Klasse ${activeEditClass.name} löschen`}
+                    onClick={() => onDeleteClass(activeEditClass.id)}
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </form>
+        )}
+      </div>
 
       {uploadNotice && (
         <div className="hbs-subcard p-3.5 text-xs sm:text-sm font-semibold text-hbs-teal-deep">
@@ -267,34 +473,50 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
         </div>
       )}
 
-      {/* Suchfeld */}
-      <div className="hbs-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* Suchfeld & Klassenfilter */}
+      <div className="hbs-card p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-hbs-slate-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Nach Schülername, Partner, Kürzel (z. B. LUMU), Klasse oder Reiseziel suchen…"
+            placeholder="Nach Schülername, Partner, Kürzel (z. B. LUMU) oder Reiseziel suchen…"
             className="w-full min-h-[44px] pl-10 pr-4 rounded-xl border border-hbs-slate-border bg-white text-sm focus:outline-none focus:ring-2 focus:ring-hbs-blue/35"
           />
         </div>
-        <div className="font-mono-geist text-xs text-hbs-slate-muted shrink-0">
-          {filtered.length} von {projects.length} Projekten
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <select
+            aria-label="Projekte nach Klasse filtern"
+            value={classFilter}
+            onChange={(e) => setClassFilter(e.target.value)}
+            className="min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-xs font-semibold text-hbs-slate-dark"
+          >
+            <option value="all">Alle Klassen</option>
+            {schoolClasses.map((cls) => (
+              <option key={cls.id} value={cls.name}>
+                Klasse {cls.name}
+              </option>
+            ))}
+          </select>
+          <div className="font-mono-geist text-xs text-hbs-slate-muted">
+            {filtered.length} von {projects.length} Projekten
+          </div>
         </div>
       </div>
 
       {/* Kartenliste */}
       {filtered.length === 0 ? (
         <div className="hbs-card p-8 text-center text-sm text-hbs-slate-muted">
-          Noch keine Projekte vorhanden. Sobald sich Schülerinnen und Schüler mit ihrem Kürzel
-          anmelden, erscheinen ihre Stände automatisch hier.
+          Keine Projekte für diese Auswahl gefunden. Sobald sich Schülerinnen und Schüler mit ihrem
+          Kürzel anmelden, erscheinen ihre Stände automatisch hier.
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
           {filtered.map((proj) => {
-            const summary = calculateBudgetSummary(proj, classConfig);
-            const realism = evaluateRealism(proj, classConfig);
+            const studentClassCfg = resolveClassConfig(schoolClasses, proj.className);
+            const summary = calculateBudgetSummary(proj, studentClassCfg);
+            const realism = evaluateRealism(proj, studentClassCfg);
             const plannedDays = proj.days.filter(
               (d) => d.activities.length > 0 || d.accommodation.trim()
             ).length;
@@ -341,9 +563,26 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
                   </div>
 
                   <div>
-                    <div className="text-xs font-mono-geist text-hbs-blue uppercase">
-                      {proj.studentName}
-                      {proj.partnerName ? ` & ${proj.partnerName}` : ''} · Klasse {proj.className}
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="text-xs font-mono-geist text-hbs-blue uppercase">
+                        {proj.studentName}
+                        {proj.partnerName ? ` & ${proj.partnerName}` : ''}
+                      </div>
+                      <select
+                        aria-label={`Klasse von ${proj.studentName} ändern`}
+                        value={proj.className}
+                        onChange={(e) => onChangeStudentClass(proj.studentCode, e.target.value)}
+                        className="text-[11px] font-bold px-2 py-0.5 rounded-lg border border-hbs-blue/20 bg-hbs-blue-soft text-hbs-blue-dark"
+                      >
+                        {schoolClasses.map((cls) => (
+                          <option key={cls.id} value={cls.name}>
+                            Klasse {cls.name}
+                          </option>
+                        ))}
+                        {!schoolClasses.some((cls) => cls.name === proj.className) && (
+                          <option value={proj.className}>Klasse {proj.className}</option>
+                        )}
+                      </select>
                     </div>
                     <h3 className="text-base font-bold text-hbs-slate-dark mt-0.5">
                       {proj.tripTitle.trim() || 'Ohne Projekttitel'}
@@ -358,10 +597,12 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
 
                   <div className="hbs-subcard p-3 grid grid-cols-2 gap-2 text-xs">
                     <div>
-                      <div className="text-hbs-slate-muted">Budget</div>
+                      <div className="text-hbs-slate-muted">
+                        Budget (max. {formatEur(studentClassCfg.maxBudgetEur)})
+                      </div>
                       <div
                         className={`font-mono-geist font-bold ${
-                          summary.totalSpent > classConfig.maxBudgetEur
+                          summary.totalSpent > studentClassCfg.maxBudgetEur
                             ? 'text-rose-600'
                             : 'text-hbs-slate-dark'
                         }`}
@@ -372,7 +613,7 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
                     <div>
                       <div className="text-hbs-slate-muted">Tage geplant</div>
                       <div className="font-mono-geist font-bold text-hbs-slate-dark">
-                        {plannedDays} / {classConfig.totalDays}
+                        {plannedDays} / {studentClassCfg.totalDays}
                       </div>
                     </div>
                   </div>

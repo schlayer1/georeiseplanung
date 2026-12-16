@@ -35,11 +35,12 @@ import { TeacherDashboardScreen } from './components/teacher/TeacherDashboardScr
 import { KitButton, KitModal } from './components/ui/Primitives';
 import { WelcomeScreen } from './components/welcome/WelcomeScreen';
 import {
+  deleteSchoolClassFromCloud,
   deleteTripFromCloud,
   fetchAllTripsForTeacher,
-  fetchClassConfigFromCloud,
+  fetchSchoolClassesFromCloud,
   fetchTripByCodeFromCloud,
-  saveClassConfigToCloud,
+  saveSchoolClassToCloud,
   saveTripToCloud,
 } from './lib/cloudSync';
 import { isFirebaseConfigured } from './lib/firebase';
@@ -47,8 +48,9 @@ import {
   exportProjectAsJsonFile,
   getOrCreateProjectForStudent,
   loadAllStoredProjects,
-  loadCachedClassConfig,
+  loadCachedClassesList,
   resizeDaysForDuration,
+  resolveClassConfig,
   saveAllStoredProjects,
   saveProject,
 } from './lib/projectStorage';
@@ -66,10 +68,10 @@ import {
 } from './lib/studentAuth';
 import {
   BudgetItem,
-  ClassTripConfig,
   DayActivity,
   formatDurationLabel,
   ResearchCard,
+  SchoolClassConfig,
   TripDay,
   TripProject,
   TripStop,
@@ -80,7 +82,12 @@ type SyncState = 'idle' | 'saving' | 'synced' | 'offline';
 
 export function App() {
   const [auth, setAuth] = useState<AuthSession>(() => loadAuthSession());
-  const [classConfig, setClassConfig] = useState<ClassTripConfig>(() => loadCachedClassConfig());
+  const [schoolClasses, setSchoolClasses] = useState<SchoolClassConfig[]>(() =>
+    loadCachedClassesList()
+  );
+  const [selectedClassId, setSelectedClassId] = useState<string>(
+    () => loadCachedClassesList()[0]?.id || '6a'
+  );
   const [showWelcomeBeforeLogin, setShowWelcomeBeforeLogin] = useState<boolean>(true);
   const [helpModalOpen, setHelpModalOpen] = useState(false);
   const [presentationOpen, setPresentationOpen] = useState(false);
@@ -88,8 +95,9 @@ export function App() {
   const [activeScreen, setActiveScreen] = useState<StudentScreen>('overview');
   const [project, setProject] = useState<TripProject | null>(() => {
     const initial = loadAuthSession();
-    const cfg = loadCachedClassConfig();
+    const classes = loadCachedClassesList();
     if (initial.role === 'student' && initial.studentCode) {
+      const cfg = resolveClassConfig(classes, initial.className);
       return getOrCreateProjectForStudent({
         studentCode: initial.studentCode,
         studentName: initial.studentName,
@@ -122,28 +130,40 @@ export function App() {
     }, 3400);
   };
 
-  // Klassen-Vorgaben (Budget & Reisedauer) immer frisch aus Firestore laden
+  // Klassen-Liste (6a, 6b, 6c, ...) mit klassenscharfen Vorgaben beim Start laden
   useEffect(() => {
-    fetchClassConfigFromCloud().then(({ config }) => {
-      setClassConfig(config);
-      setProject((prev) =>
-        prev
-          ? {
-              ...prev,
-              days: resizeDaysForDuration(prev.days, config.totalDays),
-            }
-          : prev
+    fetchSchoolClassesFromCloud().then(({ classes }) => {
+      setSchoolClasses(classes);
+      setSelectedClassId((prev) =>
+        classes.some((c) => c.id === prev) ? prev : classes[0]?.id || '6a'
       );
+      setProject((prev) => {
+        if (!prev) return prev;
+        const cfg = resolveClassConfig(classes, prev.className);
+        return {
+          ...prev,
+          days: resizeDaysForDuration(prev.days, cfg.totalDays),
+        };
+      });
     });
   }, []);
+
+  const activeStudentConfig = useMemo(() => {
+    if (project) {
+      return resolveClassConfig(schoolClasses, project.className);
+    }
+    const sel = schoolClasses.find((c) => c.id === selectedClassId) || schoolClasses[0];
+    return resolveClassConfig(schoolClasses, sel?.name);
+  }, [project, schoolClasses, selectedClassId]);
 
   useEffect(() => {
     if (auth.role === 'student' && auth.studentCode) {
       fetchTripByCodeFromCloud(auth.studentCode).then(({ project: remote, cloudAvailable }) => {
         if (remote) {
+          const cfg = resolveClassConfig(schoolClasses, remote.className);
           const synced = {
             ...remote,
-            days: resizeDaysForDuration(remote.days, classConfig.totalDays),
+            days: resizeDaysForDuration(remote.days, cfg.totalDays),
           };
           setProject(synced);
           setAllProjectsMap((prev) => ({ ...prev, [synced.studentCode]: synced }));
@@ -159,7 +179,7 @@ export function App() {
         })
         .finally(() => setTeacherLoading(false));
     }
-  }, [auth.role, auth.studentCode, classConfig.totalDays]);
+  }, [auth.role, auth.studentCode, schoolClasses]);
 
   const commitProject = (next: TripProject) => {
     const saved = saveProject(next);
@@ -177,9 +197,10 @@ export function App() {
   };
 
   const handleLoginStudent = (loadedProject: TripProject, infoNote?: string) => {
+    const cfg = resolveClassConfig(schoolClasses, loadedProject.className);
     const resized: TripProject = {
       ...loadedProject,
-      days: resizeDaysForDuration(loadedProject.days, classConfig.totalDays),
+      days: resizeDaysForDuration(loadedProject.days, cfg.totalDays),
     };
     const savedLocal = saveProject(resized);
     const session = saveStudentSession(
@@ -191,7 +212,7 @@ export function App() {
     setProject(savedLocal);
     setActiveScreen('overview');
     setSyncState(isFirebaseConfigured ? 'synced' : 'offline');
-    pushToast(infoNote || `Angemeldet als ${session.studentCode}`, 'teal');
+    pushToast(infoNote || `Angemeldet als ${session.studentCode} (Klasse ${session.className})`, 'teal');
   };
 
   const handleLoginTeacher = () => {
@@ -220,26 +241,31 @@ export function App() {
   };
 
   const summary = useMemo(
-    () => (project ? calculateBudgetSummary(project, classConfig) : null),
-    [project, classConfig]
+    () => (project ? calculateBudgetSummary(project, activeStudentConfig) : null),
+    [project, activeStudentConfig]
   );
   const realism = useMemo(
-    () => (project ? evaluateRealism(project, classConfig) : null),
-    [project, classConfig]
+    () => (project ? evaluateRealism(project, activeStudentConfig) : null),
+    [project, activeStudentConfig]
   );
 
   if (!auth.role) {
     if (showWelcomeBeforeLogin) {
       return (
         <WelcomeScreen
-          classConfig={classConfig}
+          classConfig={activeStudentConfig}
+          schoolClasses={schoolClasses}
+          selectedClassId={selectedClassId}
+          onSelectClass={setSelectedClassId}
           onStart={() => setShowWelcomeBeforeLogin(false)}
         />
       );
     }
     return (
       <LoginModal
-        classConfig={classConfig}
+        schoolClasses={schoolClasses}
+        selectedClassId={selectedClassId}
+        onSelectClass={setSelectedClassId}
         onLoginStudent={handleLoginStudent}
         onLoginTeacher={handleLoginTeacher}
         onImportProject={handleImportOnLogin}
@@ -253,6 +279,9 @@ export function App() {
     const projectList = Object.values(allProjectsMap).sort((a, b) =>
       b.updatedAt.localeCompare(a.updatedAt)
     );
+    const inspectedClassConfig = inspectedProject
+      ? resolveClassConfig(schoolClasses, inspectedProject.className)
+      : undefined;
 
     const teacherNav: SkylineNavItem[] = [
       {
@@ -282,9 +311,9 @@ export function App() {
           pageTitle={
             inspectedProject
               ? `Reise-Dossier: ${inspectedProject.studentName} (${inspectedProject.studentCode})`
-              : 'Klassen-Übersicht, Vorgaben & Kürzel'
+              : 'Klassen, Vorgaben & Schüler-Abgaben'
           }
-          pageSubtitle="Budget & Reisedauer festlegen, Schüler-Reisepläne sichten und Feedback geben."
+          pageSubtitle="Klassen anlegen, Budget & Reisedauer klassenscharf festlegen und Dossiers prüfen."
           activeId={inspectedProject ? 'teacher-inspect' : 'teacher-list'}
           onNavigate={(id) => {
             if (id === 'teacher-list') setInspectedProject(null);
@@ -301,16 +330,16 @@ export function App() {
                 disabled={teacherLoading}
                 onClick={async () => {
                   setTeacherLoading(true);
-                  const [{ projects, cloudAvailable }, { config }] = await Promise.all([
+                  const [{ projects, cloudAvailable }, { classes }] = await Promise.all([
                     fetchAllTripsForTeacher(),
-                    fetchClassConfigFromCloud(),
+                    fetchSchoolClassesFromCloud(),
                   ]);
                   setAllProjectsMap(projects);
-                  setClassConfig(config);
+                  setSchoolClasses(classes);
                   setSyncState(cloudAvailable ? 'synced' : 'offline');
                   setTeacherLoading(false);
                   pushToast(
-                    cloudAvailable ? 'Klassenstände aktualisiert' : 'Nur lokaler Stand verfügbar',
+                    cloudAvailable ? 'Klassen & Stände aktualisiert' : 'Nur lokaler Stand verfügbar',
                     cloudAvailable ? 'teal' : 'amber'
                   );
                 }}
@@ -335,25 +364,36 @@ export function App() {
             </div>
           }
         >
-          {inspectedProject ? (
+          {inspectedProject && inspectedClassConfig ? (
             <PrintDossierScreen
               project={inspectedProject}
-              classConfig={classConfig}
+              classConfig={inspectedClassConfig}
               onNotify={pushToast}
               onOpenPresentation={() => setPresentationOpen(true)}
             />
           ) : (
             <TeacherDashboardScreen
               projects={projectList}
-              classConfig={classConfig}
-              onSaveClassConfig={async (nextCfg) => {
-                const { saved, cloudOk } = await saveClassConfigToCloud(nextCfg);
-                setClassConfig(saved);
+              schoolClasses={schoolClasses}
+              onSaveClass={async (input) => {
+                const { savedClass, cloudOk } = await saveSchoolClassToCloud(input);
+                setSchoolClasses((prev) => {
+                  const next = prev.filter((c) => c.id !== savedClass.id).concat(savedClass);
+                  return next.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+                });
                 pushToast(
                   cloudOk
-                    ? `Vorgaben gespeichert: ${formatEur(saved.maxBudgetEur)} · ${saved.totalDays} Tage`
-                    : `Vorgaben lokal gespeichert (${formatEur(saved.maxBudgetEur)})`,
+                    ? `Klasse ${savedClass.name} gespeichert: ${formatEur(savedClass.maxBudgetEur)} · ${savedClass.totalDays} Tage`
+                    : `Klasse ${savedClass.name} lokal gespeichert`,
                   cloudOk ? 'teal' : 'amber'
+                );
+              }}
+              onDeleteClass={async (classId) => {
+                const ok = await deleteSchoolClassFromCloud(classId);
+                setSchoolClasses((prev) => prev.filter((c) => c.id !== classId));
+                pushToast(
+                  ok ? `Klasse entfernt` : `Klasse lokal entfernt`,
+                  'amber'
                 );
               }}
               onImportProjects={async (loaded) => {
@@ -394,16 +434,35 @@ export function App() {
                   cloudOk ? 'teal' : 'amber'
                 );
               }}
+              onChangeStudentClass={async (code, nextClassName) => {
+                const target = allProjectsMap[code];
+                if (!target) return;
+                const cfg = resolveClassConfig(schoolClasses, nextClassName);
+                const updated: TripProject = {
+                  ...target,
+                  className: nextClassName,
+                  days: resizeDaysForDuration(target.days, cfg.totalDays),
+                };
+                const saved = saveProject(updated);
+                setAllProjectsMap((prev) => ({ ...prev, [code]: saved }));
+                const cloudOk = await saveTripToCloud(saved);
+                pushToast(
+                  cloudOk
+                    ? `${code} nach Klasse ${nextClassName} verschoben`
+                    : `${code} lokal nach Klasse ${nextClassName} verschoben`,
+                  cloudOk ? 'teal' : 'amber'
+                );
+              }}
             />
           )}
         </AppShellStarter>
 
-        {inspectedProject && (
+        {inspectedProject && inspectedClassConfig && (
           <PresentationModeModal
             isOpen={presentationOpen}
             onClose={() => setPresentationOpen(false)}
             project={inspectedProject}
-            classConfig={classConfig}
+            classConfig={inspectedClassConfig}
           />
         )}
       </>
@@ -413,7 +472,7 @@ export function App() {
   // STUDENT MODE
   if (!project || !summary || !realism) return null;
 
-  const totalDays = classConfig.totalDays;
+  const totalDays = activeStudentConfig.totalDays;
   const plannedDaysCount = project.days.filter(
     (d) => d.activities.length > 0 || d.accommodation.trim()
   ).length;
@@ -511,7 +570,7 @@ export function App() {
   const screenTitles: Record<StudentScreen, { title: string; subtitle: string }> = {
     overview: {
       title: 'Projekt-Cockpit & Realismus-Check',
-      subtitle: `${formatEur(classConfig.maxBudgetEur)} · ${classConfig.personCount} Personen · ${formatDurationLabel(totalDays)} – Plane selbstständig und prüfe deine Logik.`,
+      subtitle: `${formatEur(activeStudentConfig.maxBudgetEur)} · ${activeStudentConfig.personCount} Personen · ${formatDurationLabel(totalDays)} – Plane selbstständig und prüfe deine Logik.`,
     },
     map: {
       title: 'Interaktive Weltkarte & Verkehrsmittel',
@@ -526,7 +585,7 @@ export function App() {
       subtitle: 'Plane Stationen, Schlafplätze, Wege und Unternehmungen für jeden Tag.',
     },
     budget: {
-      title: `Kassenbuch & ${formatEur(classConfig.maxBudgetEur)}-Budget-Waage`,
+      title: `Kassenbuch & ${formatEur(activeStudentConfig.maxBudgetEur)}-Budget-Waage`,
       subtitle: 'Berechne jeden Kostenpunkt transparent mit Einzelpreis × Anzahl.',
     },
     dossier: {
@@ -617,7 +676,7 @@ export function App() {
         {activeScreen === 'overview' && (
           <OverviewRealismScreen
             project={project}
-            classConfig={classConfig}
+            classConfig={activeStudentConfig}
             onUpdateProjectMeta={(patch) => commitProject({ ...project, ...patch })}
             onNavigate={(tab) => setActiveScreen(tab as StudentScreen)}
             onOpenPresentation={() => setPresentationOpen(true)}
@@ -733,7 +792,7 @@ export function App() {
           <ThreeWeekPlannerScreen
             days={project.days}
             stops={project.stops}
-            classConfig={classConfig}
+            classConfig={activeStudentConfig}
             onUpdateDay={(dayNumber, patch: Partial<TripDay>) => {
               commitProject({
                 ...project,
@@ -788,7 +847,7 @@ export function App() {
         {activeScreen === 'budget' && (
           <BudgetLedgerScreen
             project={project}
-            classConfig={classConfig}
+            classConfig={activeStudentConfig}
             onAddBudgetItem={(itemData) => {
               const newItem: BudgetItem = {
                 ...itemData,
@@ -814,7 +873,7 @@ export function App() {
         {activeScreen === 'dossier' && (
           <PrintDossierScreen
             project={project}
-            classConfig={classConfig}
+            classConfig={activeStudentConfig}
             onImportProject={(imported) => {
               commitProject(imported);
             }}
@@ -831,7 +890,10 @@ export function App() {
         subtitle="Alle 5 Schritte im Überblick"
       >
         <WelcomeScreen
-          classConfig={classConfig}
+          classConfig={activeStudentConfig}
+          schoolClasses={schoolClasses}
+          selectedClassId={selectedClassId}
+          onSelectClass={setSelectedClassId}
           isModalOverlay
           onStart={() => setHelpModalOpen(false)}
         />
@@ -841,7 +903,7 @@ export function App() {
         isOpen={presentationOpen}
         onClose={() => setPresentationOpen(false)}
         project={project}
-        classConfig={classConfig}
+        classConfig={activeStudentConfig}
       />
     </>
   );

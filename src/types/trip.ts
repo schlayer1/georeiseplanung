@@ -13,11 +13,44 @@ export interface ClassTripConfig {
   updatedAt?: string;
 }
 
+export interface SchoolClassConfig extends ClassTripConfig {
+  id: string;
+  name: string;
+  createdAt?: string;
+}
+
+export const DEFAULT_CLASS_NAMES = ['6a', '6b', '6c'] as const;
+
 export const DEFAULT_CLASS_CONFIG: ClassTripConfig = {
   maxBudgetEur: TRIP_CONSTRAINTS.MAX_BUDGET_EUR,
   totalDays: TRIP_CONSTRAINTS.TOTAL_DAYS,
   personCount: TRIP_CONSTRAINTS.PERSON_COUNT,
 };
+
+export function normalizeClassId(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/ä/g, 'ae')
+    .replace(/ö/g, 'oe')
+    .replace(/ü/g, 'ue')
+    .replace(/ß/g, 'ss')
+    .replace(/[^a-z0-9_-]/g, '')
+    .slice(0, 24);
+}
+
+export function createDefaultClassesList(): SchoolClassConfig[] {
+  const nowIso = new Date().toISOString();
+  return DEFAULT_CLASS_NAMES.map((name) => ({
+    id: normalizeClassId(name),
+    name,
+    maxBudgetEur: DEFAULT_CLASS_CONFIG.maxBudgetEur,
+    totalDays: DEFAULT_CLASS_CONFIG.totalDays,
+    personCount: DEFAULT_CLASS_CONFIG.personCount,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  }));
+}
 
 export function formatDurationLabel(totalDays: number): string {
   if (totalDays % 7 === 0) {

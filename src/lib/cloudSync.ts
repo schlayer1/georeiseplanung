@@ -15,20 +15,26 @@ import {
   createBlankProject,
   loadAllStoredProjects,
   loadCachedClassConfig,
+  loadCachedClassesList,
   saveAllStoredProjects,
   saveCachedClassConfig,
+  saveCachedClassesList,
   saveProject,
 } from './projectStorage';
 import { generateStudentCode } from './studentAuth';
 import {
   ClassTripConfig,
+  createDefaultClassesList,
   DEFAULT_CLASS_CONFIG,
   EMPTY_GEO_PROFILE,
+  normalizeClassId,
+  SchoolClassConfig,
   TripProject,
 } from '../types/trip';
 
 export const TRIPS_COLLECTION = 'georeiseplanung_trips';
 export const SETTINGS_COLLECTION = 'georeiseplanung_settings';
+export const CLASSES_COLLECTION = 'georeiseplanung_classes';
 export const CLASS_CONFIG_DOC_ID = 'classConfig';
 
 function stripUndefinedDeep<T>(value: T): T {
@@ -75,6 +81,153 @@ function normalizeRemoteTrip(raw: Record<string, unknown>, fallbackCode: string)
       ? (raw.researchCards as TripProject['researchCards'])
       : [],
   };
+}
+
+function normalizeSchoolClass(raw: Record<string, unknown>, fallbackId: string): SchoolClassConfig {
+  const rawName = String(raw.name || fallbackId).trim().slice(0, 24) || '6a';
+  const id = normalizeClassId(String(raw.id || fallbackId || rawName)) || '6a';
+  return {
+    id,
+    name: rawName,
+    maxBudgetEur: Math.max(
+      100,
+      Math.min(250000, Number(raw.maxBudgetEur) || DEFAULT_CLASS_CONFIG.maxBudgetEur)
+    ),
+    totalDays: Math.max(
+      1,
+      Math.min(60, Math.round(Number(raw.totalDays) || DEFAULT_CLASS_CONFIG.totalDays))
+    ),
+    personCount: Math.max(
+      1,
+      Math.min(20, Math.round(Number(raw.personCount) || DEFAULT_CLASS_CONFIG.personCount))
+    ),
+    createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : undefined,
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
+  };
+}
+
+/**
+ * Lädt alle klassenscharfen Klassen-Konfigurationen aus Firestore (`georeiseplanung_classes`).
+ * Falls noch keine Klassen existieren, werden automatisch `6a`, `6b` und `6c` angelegt.
+ */
+export async function fetchSchoolClassesFromCloud(): Promise<{
+  classes: SchoolClassConfig[];
+  cloudAvailable: boolean;
+}> {
+  const cached = loadCachedClassesList();
+  if (!isFirebaseConfigured || !firestoreDb) {
+    return { classes: cached, cloudAvailable: false };
+  }
+
+  try {
+    const user = await ensureFirebaseAuth();
+    if (!user) return { classes: cached, cloudAvailable: false };
+
+    const snapshot = await getDocs(collection(firestoreDb, CLASSES_COLLECTION));
+    if (snapshot.empty) {
+      const defaults = createDefaultClassesList();
+      for (const cls of defaults) {
+        await setDoc(doc(firestoreDb, CLASSES_COLLECTION, cls.id), {
+          id: cls.id,
+          name: cls.name,
+          maxBudgetEur: cls.maxBudgetEur,
+          totalDays: cls.totalDays,
+          personCount: cls.personCount,
+          createdAt: cls.createdAt,
+          updatedAt: cls.updatedAt,
+        });
+      }
+      const saved = saveCachedClassesList(defaults);
+      return { classes: saved, cloudAvailable: true };
+    }
+
+    const remoteList: SchoolClassConfig[] = [];
+    snapshot.forEach((d) => {
+      remoteList.push(normalizeSchoolClass(d.data() as Record<string, unknown>, d.id));
+    });
+
+    // Sicherstellen, dass 6a, 6b, 6c vorhanden sind, falls nicht explizit gelöscht?
+    // Wenn mindestens 1 Klasse existiert, übernehmen wir genau den Datenbank-Stand.
+    const saved = saveCachedClassesList(remoteList);
+    return { classes: saved, cloudAvailable: true };
+  } catch {
+    return { classes: cached, cloudAvailable: false };
+  }
+}
+
+export async function saveSchoolClassToCloud(input: {
+  id?: string;
+  name: string;
+  maxBudgetEur: number;
+  totalDays: number;
+  personCount: number;
+  createdAt?: string;
+}): Promise<{ savedClass: SchoolClassConfig; cloudOk: boolean }> {
+  const cleanName = input.name.trim().slice(0, 24) || '6a';
+  const classId = normalizeClassId(input.id || cleanName) || '6a';
+  const nowIso = new Date().toISOString();
+
+  const normalized: SchoolClassConfig = {
+    id: classId,
+    name: cleanName,
+    maxBudgetEur: Math.max(
+      100,
+      Math.min(250000, Math.round(Number(input.maxBudgetEur) || DEFAULT_CLASS_CONFIG.maxBudgetEur))
+    ),
+    totalDays: Math.max(
+      1,
+      Math.min(60, Math.round(Number(input.totalDays) || DEFAULT_CLASS_CONFIG.totalDays))
+    ),
+    personCount: Math.max(
+      1,
+      Math.min(20, Math.round(Number(input.personCount) || DEFAULT_CLASS_CONFIG.personCount))
+    ),
+    createdAt: input.createdAt || nowIso,
+    updatedAt: nowIso,
+  };
+
+  const current = loadCachedClassesList().filter((c) => c.id !== classId);
+  saveCachedClassesList([...current, normalized]);
+
+  if (!isFirebaseConfigured || !firestoreDb) {
+    return { savedClass: normalized, cloudOk: false };
+  }
+
+  try {
+    const user = await ensureFirebaseAuth();
+    if (!user) return { savedClass: normalized, cloudOk: false };
+
+    await setDoc(doc(firestoreDb, CLASSES_COLLECTION, classId), {
+      id: normalized.id,
+      name: normalized.name,
+      maxBudgetEur: normalized.maxBudgetEur,
+      totalDays: normalized.totalDays,
+      personCount: normalized.personCount,
+      createdAt: normalized.createdAt,
+      updatedAt: normalized.updatedAt,
+    });
+    return { savedClass: normalized, cloudOk: true };
+  } catch {
+    return { savedClass: normalized, cloudOk: false };
+  }
+}
+
+export async function deleteSchoolClassFromCloud(classId: string): Promise<boolean> {
+  const cleanId = normalizeClassId(classId);
+  if (!cleanId) return false;
+
+  const remaining = loadCachedClassesList().filter((c) => c.id !== cleanId);
+  saveCachedClassesList(remaining);
+
+  if (!isFirebaseConfigured || !firestoreDb) return false;
+  try {
+    const user = await ensureFirebaseAuth();
+    if (!user) return false;
+    await deleteDoc(doc(firestoreDb, CLASSES_COLLECTION, cleanId));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function fetchClassConfigFromCloud(): Promise<{

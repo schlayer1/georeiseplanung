@@ -12,13 +12,21 @@ import {
   Wallet,
 } from 'lucide-react';
 import { formatEur } from '../../lib/realism';
-import { ClassTripConfig, DEFAULT_CLASS_CONFIG, formatDurationLabel } from '../../types/trip';
+import {
+  ClassTripConfig,
+  DEFAULT_CLASS_CONFIG,
+  formatDurationLabel,
+  SchoolClassConfig,
+} from '../../types/trip';
 import { KitButton } from '../ui/Primitives';
 
 interface WelcomeScreenProps {
   onStart: () => void;
   isModalOverlay?: boolean;
   classConfig?: ClassTripConfig;
+  schoolClasses?: SchoolClassConfig[];
+  selectedClassId?: string;
+  onSelectClass?: (classId: string) => void;
 }
 
 const WORKFLOW_STEPS = [
@@ -63,9 +71,14 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   onStart,
   isModalOverlay = false,
   classConfig = DEFAULT_CLASS_CONFIG,
+  schoolClasses = [],
+  selectedClassId,
+  onSelectClass,
 }) => {
   const durationLabel = formatDurationLabel(classConfig.totalDays);
   const nights = Math.max(0, classConfig.totalDays - 1);
+  const activeClassObj =
+    schoolClasses.find((c) => c.id === selectedClassId) || schoolClasses[0];
   return (
     <div
       className={
@@ -111,6 +124,34 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
             </KitButton>
           )}
         </div>
+
+        {/* Klassenauswahl (falls mehrere Klassen angelegt sind) */}
+        {schoolClasses.length > 0 && onSelectClass && (
+          <div className="hbs-subcard p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="text-xs font-semibold text-hbs-slate-dark">
+              Vorgaben für Klasse anzeigen:
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {schoolClasses.map((cls) => {
+                const active = cls.id === activeClassObj?.id;
+                return (
+                  <button
+                    key={cls.id}
+                    type="button"
+                    onClick={() => onSelectClass(cls.id)}
+                    className={`min-h-[36px] px-3 rounded-full text-xs font-bold transition cursor-pointer ${
+                      active
+                        ? 'bg-hbs-blue text-white shadow-xs'
+                        : 'bg-hbs-blue-soft text-hbs-blue-dark hover:bg-hbs-blue/15'
+                    }`}
+                  >
+                    Klasse {cls.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Euer Auftrag */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

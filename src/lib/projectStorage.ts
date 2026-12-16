@@ -1,7 +1,10 @@
 import {
   ClassTripConfig,
+  createDefaultClassesList,
   DEFAULT_CLASS_CONFIG,
   EMPTY_GEO_PROFILE,
+  normalizeClassId,
+  SchoolClassConfig,
   TripDay,
   TripProject,
   TRIP_CONSTRAINTS,
@@ -9,6 +12,7 @@ import {
 
 const PROJECTS_STORAGE_KEY = 'hbs_geo_trip_projects_v1';
 const CLASS_CONFIG_STORAGE_KEY = 'hbs_geo_trip_class_config_v1';
+const CLASSES_LIST_STORAGE_KEY = 'hbs_geo_trip_classes_v1';
 
 export function createEmptyDays(totalDays: number = TRIP_CONSTRAINTS.TOTAL_DAYS): TripDay[] {
   const safeDays = Math.max(1, Math.min(60, Math.round(totalDays)));
@@ -47,9 +51,18 @@ export function loadCachedClassConfig(): ClassTripConfig {
     if (!raw) return { ...DEFAULT_CLASS_CONFIG };
     const parsed = JSON.parse(raw) as Partial<ClassTripConfig>;
     return {
-      maxBudgetEur: Math.max(100, Math.min(250000, Number(parsed.maxBudgetEur) || DEFAULT_CLASS_CONFIG.maxBudgetEur)),
-      totalDays: Math.max(1, Math.min(60, Math.round(Number(parsed.totalDays) || DEFAULT_CLASS_CONFIG.totalDays))),
-      personCount: Math.max(1, Math.min(20, Math.round(Number(parsed.personCount) || DEFAULT_CLASS_CONFIG.personCount))),
+      maxBudgetEur: Math.max(
+        100,
+        Math.min(250000, Number(parsed.maxBudgetEur) || DEFAULT_CLASS_CONFIG.maxBudgetEur)
+      ),
+      totalDays: Math.max(
+        1,
+        Math.min(60, Math.round(Number(parsed.totalDays) || DEFAULT_CLASS_CONFIG.totalDays))
+      ),
+      personCount: Math.max(
+        1,
+        Math.min(20, Math.round(Number(parsed.personCount) || DEFAULT_CLASS_CONFIG.personCount))
+      ),
       updatedAt: parsed.updatedAt,
     };
   } catch {
@@ -59,13 +72,77 @@ export function loadCachedClassConfig(): ClassTripConfig {
 
 export function saveCachedClassConfig(config: ClassTripConfig): ClassTripConfig {
   const normalized: ClassTripConfig = {
-    maxBudgetEur: Math.max(100, Math.min(250000, Number(config.maxBudgetEur) || DEFAULT_CLASS_CONFIG.maxBudgetEur)),
-    totalDays: Math.max(1, Math.min(60, Math.round(Number(config.totalDays) || DEFAULT_CLASS_CONFIG.totalDays))),
-    personCount: Math.max(1, Math.min(20, Math.round(Number(config.personCount) || DEFAULT_CLASS_CONFIG.personCount))),
+    maxBudgetEur: Math.max(
+      100,
+      Math.min(250000, Number(config.maxBudgetEur) || DEFAULT_CLASS_CONFIG.maxBudgetEur)
+    ),
+    totalDays: Math.max(
+      1,
+      Math.min(60, Math.round(Number(config.totalDays) || DEFAULT_CLASS_CONFIG.totalDays))
+    ),
+    personCount: Math.max(
+      1,
+      Math.min(20, Math.round(Number(config.personCount) || DEFAULT_CLASS_CONFIG.personCount))
+    ),
     updatedAt: config.updatedAt || new Date().toISOString(),
   };
   localStorage.setItem(CLASS_CONFIG_STORAGE_KEY, JSON.stringify(normalized));
   return normalized;
+}
+
+export function loadCachedClassesList(): SchoolClassConfig[] {
+  try {
+    const raw = localStorage.getItem(CLASSES_LIST_STORAGE_KEY);
+    if (!raw) return createDefaultClassesList();
+    const parsed = JSON.parse(raw) as SchoolClassConfig[];
+    if (!Array.isArray(parsed) || parsed.length === 0) return createDefaultClassesList();
+    return parsed
+      .map((item) => ({
+        id: normalizeClassId(item.id || item.name || '6a') || '6a',
+        name: (item.name || item.id || '6a').trim().slice(0, 24),
+        maxBudgetEur: Math.max(
+          100,
+          Math.min(250000, Number(item.maxBudgetEur) || DEFAULT_CLASS_CONFIG.maxBudgetEur)
+        ),
+        totalDays: Math.max(
+          1,
+          Math.min(60, Math.round(Number(item.totalDays) || DEFAULT_CLASS_CONFIG.totalDays))
+        ),
+        personCount: Math.max(
+          1,
+          Math.min(20, Math.round(Number(item.personCount) || DEFAULT_CLASS_CONFIG.personCount))
+        ),
+        createdAt: item.createdAt,
+        updatedAt: item.updatedAt,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  } catch {
+    return createDefaultClassesList();
+  }
+}
+
+export function saveCachedClassesList(list: SchoolClassConfig[]): SchoolClassConfig[] {
+  const sorted = [...list].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  localStorage.setItem(CLASSES_LIST_STORAGE_KEY, JSON.stringify(sorted));
+  return sorted;
+}
+
+export function resolveClassConfig(
+  classesList: SchoolClassConfig[],
+  className?: string
+): ClassTripConfig {
+  const targetId = normalizeClassId(className || '');
+  const found =
+    classesList.find(
+      (c) => c.id === targetId || c.name.trim().toLowerCase() === (className || '').trim().toLowerCase()
+    ) || classesList[0];
+  if (!found) return { ...DEFAULT_CLASS_CONFIG };
+  return {
+    maxBudgetEur: found.maxBudgetEur,
+    totalDays: found.totalDays,
+    personCount: found.personCount,
+    updatedAt: found.updatedAt,
+  };
 }
 
 export function createBlankProject(params: {

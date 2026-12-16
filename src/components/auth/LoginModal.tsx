@@ -15,17 +15,17 @@ import {
 import {
   createBlankProject,
   parseImportedProjectJson,
+  resolveClassConfig,
   saveProject,
 } from '../../lib/projectStorage';
+import { formatEur } from '../../lib/realism';
 import {
   generateStudentCode,
   verifyTeacherPasscode,
 } from '../../lib/studentAuth';
-import { formatEur } from '../../lib/realism';
 import {
-  ClassTripConfig,
-  DEFAULT_CLASS_CONFIG,
   formatDurationLabel,
+  SchoolClassConfig,
   TripProject,
 } from '../../types/trip';
 import { KitButton, SegmentedControl } from '../ui/Primitives';
@@ -37,7 +37,9 @@ interface LoginModalProps {
   onLoginTeacher: () => void;
   onImportProject: (project: TripProject) => void;
   onShowWelcome: () => void;
-  classConfig?: ClassTripConfig;
+  schoolClasses: SchoolClassConfig[];
+  selectedClassId: string;
+  onSelectClass: (classId: string) => void;
 }
 
 export const LoginModal: React.FC<LoginModalProps> = ({
@@ -45,17 +47,28 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   onLoginTeacher,
   onImportProject,
   onShowWelcome,
-  classConfig = DEFAULT_CLASS_CONFIG,
+  schoolClasses,
+  selectedClassId,
+  onSelectClass,
 }) => {
   const [tab, setTab] = useState<LoginTab>('existing');
   const [existingCode, setExistingCode] = useState('');
   const [fullName, setFullName] = useState('');
   const [partnerName, setPartnerName] = useState('');
-  const [className, setClassName] = useState('6a');
   const [teacherPasscode, setTeacherPasscode] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const selectedClassObj = useMemo(
+    () => schoolClasses.find((c) => c.id === selectedClassId) || schoolClasses[0],
+    [schoolClasses, selectedClassId]
+  );
+
+  const activeConfig = useMemo(
+    () => resolveClassConfig(schoolClasses, selectedClassObj?.name),
+    [schoolClasses, selectedClassObj]
+  );
 
   const previewCode = useMemo(() => generateStudentCode(fullName), [fullName]);
 
@@ -91,6 +104,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       setError('Bitte gib deinen Vor- und Nachnamen ein.');
       return;
     }
+    if (!selectedClassObj) {
+      setError('Bitte wähle deine Klasse aus.');
+      return;
+    }
 
     setError(null);
     setSubmitting(true);
@@ -101,8 +118,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         studentCode: code,
         studentName: fullName.trim(),
         partnerName: partnerName.trim(),
-        className: className.trim() || '6a',
-        totalDays: classConfig.totalDays,
+        className: selectedClassObj.name,
+        totalDays: selectedClassObj.totalDays,
       });
       fresh.createdAt = nowIso;
       fresh.updatedAt = nowIso;
@@ -111,8 +128,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       await saveTripToCloud(fresh);
 
       const note = wasCollisionAdjusted
-        ? `Das Kürzel ${previewCode} war schon vergeben – dein eindeutiges Kürzel lautet: ${code}`
-        : `Dein Kürzel lautet ${code} – bitte gut merken!`;
+        ? `Das Kürzel ${previewCode} war schon vergeben – dein eindeutiges Kürzel lautet: ${code} (Klasse ${selectedClassObj.name})`
+        : `Dein Kürzel lautet ${code} (Klasse ${selectedClassObj.name}) – bitte gut merken!`;
       onLoginStudent(fresh, note);
     } finally {
       setSubmitting(false);
@@ -160,14 +177,15 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             </div>
             <div className="min-w-0">
               <div className="font-mono-geist text-[11px] uppercase tracking-[0.14em] text-hbs-blue font-semibold">
-                Geografie Klasse 6 · Heimbürgeschule Kahla
+                Geografie · Heimbürgeschule Kahla
               </div>
               <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-hbs-slate-dark font-outfit mt-0.5">
                 Weltentdecker 6 · Anmeldung
               </h1>
               <p className="text-xs sm:text-sm text-hbs-slate-muted mt-1">
-                {formatEur(classConfig.maxBudgetEur)} · {classConfig.personCount} Personen ·{' '}
-                {formatDurationLabel(classConfig.totalDays)} – melde dich mit deinem Kürzel an.
+                {selectedClassObj ? `Klasse ${selectedClassObj.name}: ` : ''}
+                {formatEur(activeConfig.maxBudgetEur)} · {activeConfig.personCount} Personen ·{' '}
+                {formatDurationLabel(activeConfig.totalDays)}
               </p>
             </div>
           </div>
@@ -248,7 +266,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               />
               <p className="text-[11px] text-hbs-slate-muted mt-1.5">
                 Erste 2 Buchstaben Vorname + erste 2 Buchstaben Nachname (z. B. Lukas Müller → LUMU).
-                Dein gespeicherter Stand wird automatisch geladen.
+                Deine Klasse & dein gespeicherter Stand werden automatisch geladen.
               </p>
             </div>
             <KitButton type="submit" variant="primary" className="w-full" disabled={submitting}>
@@ -282,21 +300,34 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   htmlFor="student-class-input"
                   className="block text-xs font-semibold text-hbs-slate-dark mb-1.5"
                 >
-                  Klasse
+                  Klasse (Pflicht)
                 </label>
                 <select
                   id="student-class-input"
-                  value={className}
-                  onChange={(e) => setClassName(e.target.value)}
-                  className="w-full min-h-[46px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-medium text-hbs-slate-dark focus:outline-none focus:ring-2 focus:ring-hbs-blue/35"
+                  value={selectedClassObj?.id || ''}
+                  onChange={(e) => onSelectClass(e.target.value)}
+                  className="w-full min-h-[46px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-semibold text-hbs-slate-dark focus:outline-none focus:ring-2 focus:ring-hbs-blue/35"
                 >
-                  <option value="6a">6a</option>
-                  <option value="6b">6b</option>
-                  <option value="6c">6c</option>
-                  <option value="6d">6d</option>
+                  {schoolClasses.map((cls) => (
+                    <option key={cls.id} value={cls.id}>
+                      {cls.name}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
+
+            {selectedClassObj && (
+              <div className="hbs-subcard p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-hbs-slate-dark">
+                  Vorgaben für Klasse {selectedClassObj.name}:
+                </span>
+                <span className="font-mono-geist font-bold text-hbs-blue-dark">
+                  {formatEur(selectedClassObj.maxBudgetEur)} · {selectedClassObj.personCount} Pers. ·{' '}
+                  {formatDurationLabel(selectedClassObj.totalDays)}
+                </span>
+              </div>
+            )}
 
             <div>
               <label
