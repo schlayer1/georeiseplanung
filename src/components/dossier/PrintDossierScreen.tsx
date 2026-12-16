@@ -401,7 +401,13 @@ export const PrintDossierScreen: React.FC<PrintDossierScreenProps> = ({
                     <ul className="list-disc pl-4 space-y-0.5 text-hbs-slate">
                       {day.activities.map((a) => (
                         <li key={a.id}>
-                          <span className="font-semibold">{a.timeOfDay}:</span> {a.title}
+                          {a.timeOfDay && a.timeOfDay !== 'Ganztags' ? (
+                            <>
+                              <span className="font-semibold">{a.timeOfDay}:</span> {a.title}
+                            </>
+                          ) : (
+                            a.title
+                          )}
                         </li>
                       ))}
                     </ul>

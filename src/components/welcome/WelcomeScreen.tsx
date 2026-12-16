@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   ArrowRight,
-  BookOpen,
   CalendarDays,
   CheckCircle2,
   Compass,
@@ -32,38 +31,31 @@ interface WelcomeScreenProps {
 const WORKFLOW_STEPS = [
   {
     step: '01',
-    title: 'Mit deinem Kürzel anmelden',
-    desc: 'Erstelle einmalig dein 4-stelliges Kürzel (2 Buchstaben Vorname + 2 Buchstaben Nachname, z. B. LUMU). Damit kannst du in jeder Geografie-Stunde auf jedem iPad weiterarbeiten.',
+    title: 'Mit Kürzel anmelden',
+    desc: 'Erstelle einmalig dein 4-stelliges Kürzel (2 Buchstaben Vorname + 2 Buchstaben Nachname, z. B. LUMU) und wähle deine Klasse. Alles wird automatisch für die nächste Stunde gespeichert.',
     icon: Key,
     tone: 'bg-hbs-blue-soft text-hbs-blue-dark border-hbs-blue/20',
   },
   {
     step: '02',
-    title: 'Reiseziel & Route auf der Karte pinnen',
-    desc: 'Setze euren Startpunkt (z. B. Kahla) und fügt Stationen hinzu. Wählt selbst das passende Verkehrsmittel (Zug, Flugzeug, Bus/Auto, Fähre) und achtet auf die Entfernungen.',
+    title: 'Schritt 1: Ziel & Karte',
+    desc: 'Gib eurer Reise einen Namen, fülle den Geografie-Steckbrief aus und setze Startpunkt, Reiseziel und Verkehrsmittel auf der Weltkarte.',
     icon: MapIcon,
     tone: 'bg-hbs-teal-light text-hbs-teal-deep border-hbs-teal/25',
   },
   {
     step: '03',
-    title: 'Selber recherchieren & Fundstücke sammeln',
-    desc: 'Nutzt das Recherche-Regal (Bahn, Flüge, Jugendherbergen, Klima, Essenspreise) und speichert echte Preise und Links auf eurem Merkzettel.',
-    icon: BookOpen,
+    title: 'Schritt 2: Plan & Kosten',
+    desc: 'Trage pro Woche eure Unterkunft und Tagesideen ein. Direkt daneben findest du Link-Tipps zur Recherche und das Kassenbuch für Tickets, Essen, Übernachtung und Ausflüge.',
+    icon: CalendarDays,
     tone: 'bg-hbs-amber-light text-hbs-amber-dark border-hbs-amber/25',
   },
   {
     step: '04',
-    title: 'Tagesplan & Kassenbuch führen',
-    desc: 'Verteilt Schlafplätze und Unternehmungen auf alle Reisetage und berechnet alle Kosten sauber mit Einzelpreis × Anzahl (z. B. Personen oder Nächte).',
-    icon: CalendarDays,
-    tone: 'bg-hbs-blue-soft text-hbs-blue-dark border-hbs-blue/20',
-  },
-  {
-    step: '05',
-    title: 'Realismus-Check & Reise-Dossier abgeben',
-    desc: 'Prüft eure Planung mit der Realismus-Checkliste (z. B. Rückreise, Verpflegung, Notfall-Puffer) und druckt euer fertiges DIN-A4-Dossier für den Vortrag.',
+    title: 'Schritt 3: Check & Abgabe',
+    desc: 'Die 5 Ampel-Punkte zeigen dir sofort, ob noch etwas fehlt. Schreibe eine kurze Begründung und starte eure Smartboard-Präsentation oder drucke das PDF.',
     icon: FileText,
-    tone: 'bg-hbs-teal-light text-hbs-teal-deep border-hbs-teal/25',
+    tone: 'bg-hbs-blue-soft text-hbs-blue-dark border-hbs-blue/20',
   },
 ];
 
@@ -216,7 +208,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
         {/* 5 Schritte */}
         <div className="space-y-2.5">
           <div className="font-mono-geist text-[11px] uppercase tracking-[0.14em] text-hbs-slate-muted font-semibold">
-            In 5 Schritten zum fertigen Reise-Dossier
+            So einfach geht’s – in 3 Schritten nach der Anmeldung
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {WORKFLOW_STEPS.map((item) => {

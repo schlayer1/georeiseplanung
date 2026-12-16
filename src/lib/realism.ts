@@ -469,6 +469,152 @@ export function evaluateRealism(
   return { checks, scorePercent, statusTone, statusLabel };
 }
 
+export interface SimpleAmpelCheck {
+  id: 'budget' | 'route' | 'sleep' | 'food' | 'activities';
+  label: string;
+  status: 'pass' | 'warn' | 'fail';
+  summary: string;
+  targetStep: 1 | 2 | 3;
+}
+
+/**
+ * Vereinfachte 5-Punkte-Ampel speziell für Klasse 6:
+ * 1. Budget passt, 2. Hin- & Rückweg da, 3. Schlafplatz da, 4. Essen da, 5. Aktivitäten da.
+ */
+export function evaluateSimpleStudentChecks(
+  project: TripProject,
+  config: ClassTripConfig = DEFAULT_CLASS_CONFIG
+): SimpleAmpelCheck[] {
+  const summary = calculateBudgetSummary(project, config);
+  const totalDays = config.totalDays;
+  const totalNights = Math.max(0, totalDays - 1);
+  const sortedStops = [...project.stops].sort((a, b) => a.order - b.order);
+
+  // 1. Budget passt
+  let budgetStatus: SimpleAmpelCheck['status'] = 'warn';
+  let budgetSummary = `Noch keine Ausgaben eingetragen (Limit: ${formatEur(config.maxBudgetEur)}).`;
+  if (summary.totalSpent > config.maxBudgetEur) {
+    budgetStatus = 'fail';
+    budgetSummary = `${formatEur(summary.totalSpent - config.maxBudgetEur)} über dem Budget!`;
+  } else if (summary.totalSpent > 0) {
+    budgetStatus = 'pass';
+    budgetSummary = `${formatEur(summary.totalSpent)} verplant · ${formatEur(summary.remaining)} übrig.`;
+  }
+
+  // 2. Hin- & Rückweg da
+  let routeStatus: SimpleAmpelCheck['status'] = 'fail';
+  let routeSummary = 'Noch kein Ziel auf der Karte und keine An-/Abreise eingetragen.';
+  const hasStops = sortedStops.length >= 2;
+  const hasTravelCost = summary.byCategory.travel_main > 0;
+  let transportIssue = '';
+  for (let i = 1; i < sortedStops.length; i++) {
+    const prev = sortedStops[i - 1];
+    const curr = sortedStops[i];
+    const dist = haversineDistanceKm(prev.lat, prev.lng, curr.lat, curr.lng);
+    if (curr.transportFromPrev === 'bike_walk' && dist > 150) {
+      transportIssue = `${prev.name} → ${curr.name} (${dist} km per Fahrrad?)`;
+      break;
+    }
+    if ((curr.transportFromPrev === 'car_bus' || curr.transportFromPrev === 'train') && dist > 3500) {
+      transportIssue = `${prev.name} → ${curr.name} (${dist} km ohne Flug/Schiff?)`;
+      break;
+    }
+  }
+  if (hasStops && hasTravelCost && !transportIssue) {
+    routeStatus = 'pass';
+    routeSummary = `${sortedStops.length} Stationen & ${formatEur(summary.byCategory.travel_main)} für An-/Abreise.`;
+  } else if (sortedStops.length > 0 || hasTravelCost) {
+    routeStatus = 'warn';
+    routeSummary = transportIssue
+      ? `Prüfen: ${transportIssue}`
+      : !hasStops
+      ? 'Start & mindestens 1 Reiseziel auf der Karte setzen.'
+      : 'Tickets für Hin- & Rückweg noch im Kassenbuch eintragen.';
+  }
+
+  // 3. Schlafplatz da
+  const nightsWithStay = project.days.filter(
+    (d) => d.dayNumber < totalDays && d.accommodation.trim().length > 0
+  ).length;
+  let sleepStatus: SimpleAmpelCheck['status'] = 'fail';
+  let sleepSummary = `Noch keine Unterkunft für die ${totalNights} Nächte geplant.`;
+  if (summary.byCategory.accommodation > 0 && nightsWithStay >= Math.max(1, Math.ceil(totalNights * 0.7))) {
+    sleepStatus = 'pass';
+    sleepSummary = `${nightsWithStay}/${totalNights} Nächte & ${formatEur(summary.byCategory.accommodation)} eingeplant.`;
+  } else if (summary.byCategory.accommodation > 0 || nightsWithStay > 0) {
+    sleepStatus = 'warn';
+    sleepSummary =
+      summary.byCategory.accommodation === 0
+        ? `${nightsWithStay}/${totalNights} Nächte notiert – Kosten im Kassenbuch fehlen noch.`
+        : `Kosten drin (${formatEur(summary.byCategory.accommodation)}), erst ${nightsWithStay}/${totalNights} Nächte im Plan.`;
+  }
+
+  // 4. Essen da
+  const foodPerPersonDay =
+    summary.byCategory.food / (Math.max(1, config.personCount) * Math.max(1, totalDays));
+  let foodStatus: SimpleAmpelCheck['status'] = 'fail';
+  let foodSummary = `Noch 0 € für Essen & Trinken eingetragen.`;
+  if (foodPerPersonDay >= 10) {
+    foodStatus = 'pass';
+    foodSummary = `${formatEur(summary.byCategory.food)} (ca. ${formatEur(foodPerPersonDay)} pro Person/Tag).`;
+  } else if (summary.byCategory.food > 0) {
+    foodStatus = 'warn';
+    foodSummary = `Nur ca. ${formatEur(foodPerPersonDay)} pro Person/Tag – reicht das?`;
+  }
+
+  // 5. Aktivitäten da
+  const totalActivities = project.days.reduce((sum, d) => sum + d.activities.length, 0);
+  const daysWithActivities = project.days.filter((d) => d.activities.length > 0).length;
+  const minActivityDays = Math.max(2, Math.ceil(totalDays * 0.45));
+  let actStatus: SimpleAmpelCheck['status'] = 'fail';
+  let actSummary = 'Noch keine Unternehmungen im Reiseplan eingetragen.';
+  if (daysWithActivities >= minActivityDays) {
+    actStatus = 'pass';
+    actSummary = `${totalActivities} Unternehmungen an ${daysWithActivities}/${totalDays} Tagen.`;
+  } else if (totalActivities > 0) {
+    actStatus = 'warn';
+    actSummary = `${totalActivities} Ideen an ${daysWithActivities}/${totalDays} Tagen – plane noch ein paar mehr Tage!`;
+  }
+
+  return [
+    {
+      id: 'budget',
+      label: '1. Budget passt',
+      status: budgetStatus,
+      summary: budgetSummary,
+      targetStep: 2,
+    },
+    {
+      id: 'route',
+      label: '2. Hin- & Rückweg da',
+      status: routeStatus,
+      summary: routeSummary,
+      targetStep: 1,
+    },
+    {
+      id: 'sleep',
+      label: '3. Schlafplatz da',
+      status: sleepStatus,
+      summary: sleepSummary,
+      targetStep: 2,
+    },
+    {
+      id: 'food',
+      label: '4. Essen da',
+      status: foodStatus,
+      summary: foodSummary,
+      targetStep: 2,
+    },
+    {
+      id: 'activities',
+      label: '5. Aktivitäten da',
+      status: actStatus,
+      summary: actSummary,
+      targetStep: 2,
+    },
+  ];
+}
+
 export function getCategoryLabel(cat: BudgetCategory): string {
   return BUDGET_CATEGORY_META[cat].label;
 }

@@ -1,36 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  BookOpen,
-  CalendarDays,
-  Cloud,
-  CloudOff,
-  Compass,
   FileText,
   GraduationCap,
-  HelpCircle,
   LogOut,
-  Map as MapIcon,
-  Presentation,
   RefreshCw,
-  Save,
-  Wallet,
 } from 'lucide-react';
 import { LoginModal } from './components/auth/LoginModal';
-import { BudgetLedgerScreen } from './components/budget/BudgetLedgerScreen';
 import { PrintDossierScreen } from './components/dossier/PrintDossierScreen';
 import {
   AppShellStarter,
   SkylineNavItem,
-  SkylineSearchItem,
-  SkylineStatusItem,
   SkylineToast,
 } from './components/layout/AppShellStarter';
-import { InteractiveRouteMap } from './components/map/InteractiveRouteMap';
-import { OverviewRealismScreen } from './components/overview/OverviewRealismScreen';
-import { ThreeWeekPlannerScreen } from './components/planner/ThreeWeekPlannerScreen';
 import { PresentationModeModal } from './components/presentation/PresentationModeModal';
-import { ResearchShelfScreen } from './components/research/ResearchShelfScreen';
+import { Step1DestinationAndMap } from './components/student/Step1DestinationAndMap';
+import { Step2PlanAndBudget } from './components/student/Step2PlanAndBudget';
+import { Step3CheckAndExport } from './components/student/Step3CheckAndExport';
+import {
+  StudentStep,
+  StudentWorkspaceShell,
+} from './components/student/StudentWorkspaceShell';
 import { TeacherDashboardScreen } from './components/teacher/TeacherDashboardScreen';
 import { KitButton, KitModal } from './components/ui/Primitives';
 import { WelcomeScreen } from './components/welcome/WelcomeScreen';
@@ -45,7 +35,6 @@ import {
 } from './lib/cloudSync';
 import { isFirebaseConfigured } from './lib/firebase';
 import {
-  exportProjectAsJsonFile,
   getOrCreateProjectForStudent,
   loadAllStoredProjects,
   loadCachedClassesList,
@@ -56,7 +45,7 @@ import {
 } from './lib/projectStorage';
 import {
   calculateBudgetSummary,
-  evaluateRealism,
+  evaluateSimpleStudentChecks,
   formatEur,
 } from './lib/realism';
 import {
@@ -69,15 +58,12 @@ import {
 import {
   BudgetItem,
   DayActivity,
-  formatDurationLabel,
-  ResearchCard,
   SchoolClassConfig,
   TripDay,
   TripProject,
   TripStop,
 } from './types/trip';
 
-type StudentScreen = 'overview' | 'map' | 'research' | 'planner' | 'budget' | 'dossier';
 type SyncState = 'idle' | 'saving' | 'synced' | 'offline';
 
 export function App() {
@@ -92,7 +78,7 @@ export function App() {
   const [helpModalOpen, setHelpModalOpen] = useState(false);
   const [presentationOpen, setPresentationOpen] = useState(false);
 
-  const [activeScreen, setActiveScreen] = useState<StudentScreen>('overview');
+  const [activeStep, setActiveStep] = useState<StudentStep>(1);
   const [project, setProject] = useState<TripProject | null>(() => {
     const initial = loadAuthSession();
     const classes = loadCachedClassesList();
@@ -210,9 +196,12 @@ export function App() {
     );
     setAuth(session);
     setProject(savedLocal);
-    setActiveScreen('overview');
+    setActiveStep(1);
     setSyncState(isFirebaseConfigured ? 'synced' : 'offline');
-    pushToast(infoNote || `Angemeldet als ${session.studentCode} (Klasse ${session.className})`, 'teal');
+    pushToast(
+      infoNote || `Angemeldet als ${session.studentCode} (Klasse ${session.className})`,
+      'teal'
+    );
   };
 
   const handleLoginTeacher = () => {
@@ -244,8 +233,8 @@ export function App() {
     () => (project ? calculateBudgetSummary(project, activeStudentConfig) : null),
     [project, activeStudentConfig]
   );
-  const realism = useMemo(
-    () => (project ? evaluateRealism(project, activeStudentConfig) : null),
+  const ampelChecks = useMemo(
+    () => (project ? evaluateSimpleStudentChecks(project, activeStudentConfig) : []),
     [project, activeStudentConfig]
   );
 
@@ -274,7 +263,7 @@ export function App() {
     );
   }
 
-  // TEACHER MODE
+  // TEACHER MODE (beibehalten mit voller Funktionalität)
   if (auth.role === 'teacher') {
     const projectList = Object.values(allProjectsMap).sort((a, b) =>
       b.updatedAt.localeCompare(a.updatedAt)
@@ -391,10 +380,7 @@ export function App() {
               onDeleteClass={async (classId) => {
                 const ok = await deleteSchoolClassFromCloud(classId);
                 setSchoolClasses((prev) => prev.filter((c) => c.id !== classId));
-                pushToast(
-                  ok ? `Klasse entfernt` : `Klasse lokal entfernt`,
-                  'amber'
-                );
+                pushToast(ok ? 'Klasse entfernt' : 'Klasse lokal entfernt', 'amber');
               }}
               onImportProjects={async (loaded) => {
                 const merged = { ...allProjectsMap };
@@ -469,233 +455,54 @@ export function App() {
     );
   }
 
-  // STUDENT MODE
-  if (!project || !summary || !realism) return null;
+  // STUDENT MODE: Ruhiges 3-Schritte-Vollbild-Layout ohne Doppel-Sidebar
+  if (!project || !summary) return null;
 
   const totalDays = activeStudentConfig.totalDays;
-  const plannedDaysCount = project.days.filter(
-    (d) => d.activities.length > 0 || d.accommodation.trim()
-  ).length;
-  const openProblems = realism.checks.filter(
-    (c) => c.severity === 'fail' || c.severity === 'warn'
-  ).length;
-
-  const navItems: SkylineNavItem[] = [
-    {
-      id: 'overview',
-      label: 'Übersicht & Check',
-      icon: <Compass className="w-5 h-5" />,
-      glowBadge: openProblems > 0 ? openProblems : undefined,
-      railDot: openProblems > 0,
-    },
-    {
-      id: 'map',
-      label: 'Karte & Route',
-      icon: <MapIcon className="w-5 h-5" />,
-      count: project.stops.length,
-    },
-    {
-      id: 'research',
-      label: 'Recherche & Ideen',
-      icon: <BookOpen className="w-5 h-5" />,
-      count: project.researchCards.length,
-    },
-    {
-      id: 'planner',
-      label: 'Tagesplan',
-      icon: <CalendarDays className="w-5 h-5" />,
-      count: plannedDaysCount,
-    },
-    {
-      id: 'budget',
-      label: 'Kassenbuch',
-      icon: <Wallet className="w-5 h-5" />,
-      count: project.budgetItems.length,
-    },
-    {
-      id: 'dossier',
-      label: 'Reise-Dossier',
-      icon: <FileText className="w-5 h-5" />,
-    },
-  ];
-
-  const statusItems: SkylineStatusItem[] = [
-    {
-      id: 'st-budget',
-      label: 'Restbudget',
-      value: formatEur(summary.remaining),
-      tone: summary.remaining < 0 ? 'amber' : 'teal',
-      onClick: () => setActiveScreen('budget'),
-    },
-    {
-      id: 'st-days',
-      label: 'Tage geplant',
-      value: `${plannedDaysCount}/${totalDays}`,
-      tone: plannedDaysCount >= Math.max(1, Math.round(totalDays * 0.85)) ? 'teal' : 'blue',
-      onClick: () => setActiveScreen('planner'),
-    },
-    {
-      id: 'st-realism',
-      label: 'Realismus',
-      value: `${realism.scorePercent} %`,
-      tone: realism.statusTone === 'healthy' ? 'teal' : 'amber',
-      onClick: () => setActiveScreen('overview'),
-    },
-  ];
-
-  const searchItems: SkylineSearchItem[] = [
-    ...project.stops.map((s) => ({
-      id: `stop-${s.id}`,
-      title: s.name,
-      subtitle: `${s.country} · Tag ${s.arrivalDay}–${s.departureDay}`,
-      group: 'Etappe',
-      onSelect: () => setActiveScreen('map'),
-    })),
-    ...project.budgetItems.map((b) => ({
-      id: `budget-${b.id}`,
-      title: b.title,
-      subtitle: formatEur(b.unitPrice * b.quantity),
-      group: 'Kassenbuch',
-      onSelect: () => setActiveScreen('budget'),
-    })),
-    ...project.researchCards.map((c) => ({
-      id: `card-${c.id}`,
-      title: c.title,
-      subtitle: c.notes || c.sourceUrl || 'Merkzettel',
-      group: 'Fundstück',
-      onSelect: () => setActiveScreen('research'),
-    })),
-  ];
-
-  const screenTitles: Record<StudentScreen, { title: string; subtitle: string }> = {
-    overview: {
-      title: 'Projekt-Cockpit & Realismus-Check',
-      subtitle: `${formatEur(activeStudentConfig.maxBudgetEur)} · ${activeStudentConfig.personCount} Personen · ${formatDurationLabel(totalDays)} – Plane selbstständig und prüfe deine Logik.`,
-    },
-    map: {
-      title: 'Interaktive Weltkarte & Verkehrsmittel',
-      subtitle: 'Wähle Start, Reiseziele und Transportmittel zwischen deinen Etappen.',
-    },
-    research: {
-      title: 'Recherche-Regal & Fundstück-Sammlung',
-      subtitle: 'Recherchiere reale Preise in geprüften Quellen und sammle deine Fundstücke.',
-    },
-    planner: {
-      title: `Reiseplaner (${formatDurationLabel(totalDays)})`,
-      subtitle: 'Plane Stationen, Schlafplätze, Wege und Unternehmungen für jeden Tag.',
-    },
-    budget: {
-      title: `Kassenbuch & ${formatEur(activeStudentConfig.maxBudgetEur)}-Budget-Waage`,
-      subtitle: 'Berechne jeden Kostenpunkt transparent mit Einzelpreis × Anzahl.',
-    },
-    dossier: {
-      title: 'Druckfertiges Reise-Dossier (PDF)',
-      subtitle: 'Deine fertige Präsentations- und Abgabeübersicht für den Geografie-Unterricht.',
-    },
-  };
-
-  const initials = project.studentCode.slice(0, 2).toUpperCase();
 
   return (
     <>
-      <AppShellStarter
-        appName="Weltentdecker 6"
-        appSubtitle={`Kürzel: ${project.studentCode}`}
-        breadcrumb={`GEOGRAFIE KLASSE ${project.className.toUpperCase()} · REISEPLANUNG`}
-        pageTitle={screenTitles[activeScreen].title}
-        pageSubtitle={screenTitles[activeScreen].subtitle}
-        activeId={activeScreen}
-        onNavigate={(id) => setActiveScreen(id as StudentScreen)}
-        navItems={navItems}
-        statusItems={statusItems}
-        searchItems={searchItems}
-        user={{
-          name: project.partnerName
-            ? `${project.studentName} & ${project.partnerName}`
-            : project.studentName,
-          role: `Klasse ${project.className} · ${project.studentCode}`,
-          initials,
-        }}
-        onOpenSettings={() => setHelpModalOpen(true)}
+      <StudentWorkspaceShell
+        project={project}
+        classConfig={activeStudentConfig}
+        activeStep={activeStep}
+        onSelectStep={setActiveStep}
+        totalSpent={summary.totalSpent}
+        remaining={summary.remaining}
+        ampelChecks={ampelChecks}
+        syncState={syncState}
+        onOpenHelp={() => setHelpModalOpen(true)}
+        onLogout={handleLogout}
         toasts={toasts}
         onDismissToast={(id) => setToasts((p) => p.filter((t) => t.id !== id))}
-        headerActions={
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`min-h-[38px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 ${
-                syncState === 'synced'
-                  ? 'bg-hbs-teal-light border-hbs-teal/25 text-hbs-teal-deep'
-                  : syncState === 'saving'
-                  ? 'bg-hbs-blue-light border-hbs-blue/25 text-hbs-blue-dark'
-                  : 'bg-hbs-amber-light border-hbs-amber/25 text-hbs-amber-dark'
-              }`}
-            >
-              {syncState === 'offline' ? (
-                <CloudOff className="w-3.5 h-3.5" />
-              ) : (
-                <Cloud className="w-3.5 h-3.5" />
-              )}
-              <span>
-                {syncState === 'synced'
-                  ? 'Cloud gespeichert'
-                  : syncState === 'saving'
-                  ? 'Speichert…'
-                  : 'Lokal gespeichert'}
-              </span>
-            </span>
-
-            <KitButton variant="action" size="sm" onClick={() => setPresentationOpen(true)}>
-              <Presentation className="w-4 h-4" />
-              <span>Präsentation</span>
-            </KitButton>
-
-            <KitButton variant="secondary" size="sm" onClick={() => setHelpModalOpen(true)}>
-              <HelpCircle className="w-4 h-4" />
-              <span>So funktioniert’s</span>
-            </KitButton>
-
-            <KitButton
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                exportProjectAsJsonFile(project);
-                pushToast('Reiseplan als Datei gesichert!', 'teal');
-              }}
-            >
-              <Save className="w-4 h-4" />
-              <span>Export</span>
-            </KitButton>
-
-            <KitButton variant="dark" size="sm" onClick={handleLogout}>
-              <LogOut className="w-4 h-4" />
-              <span>Abmelden</span>
-            </KitButton>
-          </div>
-        }
       >
-        {activeScreen === 'overview' && (
-          <OverviewRealismScreen
+        {activeStep === 1 && (
+          <Step1DestinationAndMap
             project={project}
             classConfig={activeStudentConfig}
             onUpdateProjectMeta={(patch) => commitProject({ ...project, ...patch })}
-            onNavigate={(tab) => setActiveScreen(tab as StudentScreen)}
-            onOpenPresentation={() => setPresentationOpen(true)}
-          />
-        )}
-
-        {activeScreen === 'map' && (
-          <InteractiveRouteMap
-            stops={project.stops}
-            totalDays={totalDays}
             onAddStop={(stopData) => {
               const newStop: TripStop = {
                 ...stopData,
                 id: `stop-${Date.now()}`,
                 order: project.stops.length + 1,
               };
+              const maxNight = Math.max(0, totalDays - 1);
+              // Unterkunft von der Karte automatisch für noch leere Tage dieser Etappe vorbelegen
+              const nextDays =
+                newStop.stayName.trim().length > 0
+                  ? project.days.map((d) =>
+                      d.dayNumber >= newStop.arrivalDay &&
+                      d.dayNumber <= Math.min(newStop.departureDay, maxNight) &&
+                      !d.accommodation.trim()
+                        ? { ...d, accommodation: newStop.stayName }
+                        : d
+                    )
+                  : project.days;
               commitProject({
                 ...project,
                 stops: [...project.stops, newStop],
+                days: nextDays,
               });
               pushToast(`Station „${newStop.name}“ gespeichert`, 'teal');
             }}
@@ -712,92 +519,39 @@ export function App() {
                 stops: project.stops.map((s) => (s.id === stopId ? { ...s, ...patch } : s)),
               });
             }}
+            onNextStep={() => setActiveStep(2)}
           />
         )}
 
-        {activeScreen === 'research' && (
-          <ResearchShelfScreen
-            cards={project.researchCards}
-            totalDays={totalDays}
-            onAddCard={(cardData) => {
-              const nextCard: ResearchCard = {
-                ...cardData,
-                id: `card-${Date.now()}`,
-                addedToBudget: false,
-                addedToPlanner: false,
-                createdAt: new Date().toISOString(),
-              };
-              commitProject({
-                ...project,
-                researchCards: [nextCard, ...project.researchCards],
-              });
-              pushToast('Fundstück gemerkt', 'teal');
-            }}
-            onDeleteCard={(id) => {
-              commitProject({
-                ...project,
-                researchCards: project.researchCards.filter((c) => c.id !== id),
-              });
-            }}
-            onPromoteToBudget={(card) => {
-              if (card.category === 'destination') return;
-              const newBudgetItem: BudgetItem = {
-                id: `b-${Date.now()}`,
-                title: card.title,
-                category: card.category,
-                unitPrice: card.estimatedPriceEur || 0,
-                quantity: 1,
-                quantityUnit: card.pricePerUnitNote || 'Pauschal',
-                sourceNote: card.notes || 'Aus Recherche übernommen',
-                sourceUrl: card.sourceUrl || undefined,
-                linkedDay: card.assignedDay,
-                createdAt: new Date().toISOString(),
-              };
-              commitProject({
-                ...project,
-                budgetItems: [newBudgetItem, ...project.budgetItems],
-                researchCards: project.researchCards.map((c) =>
-                  c.id === card.id ? { ...c, addedToBudget: true } : c
-                ),
-              });
-              pushToast(`„${card.title}“ ins Kassenbuch übernommen`, 'teal');
-            }}
-            onPromoteToPlanner={(card, targetDay) => {
-              const newAct: DayActivity = {
-                id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-                title: card.title,
-                timeOfDay: 'Ganztags',
-                notes: card.notes || card.sourceUrl || '',
-                estimatedCostEur: card.estimatedPriceEur,
-              };
-              commitProject({
-                ...project,
-                days: project.days.map((d) =>
-                  d.dayNumber === targetDay
-                    ? { ...d, activities: [...d.activities, newAct] }
-                    : d
-                ),
-                researchCards: project.researchCards.map((c) =>
-                  c.id === card.id
-                    ? { ...c, addedToPlanner: true, assignedDay: targetDay }
-                    : c
-                ),
-              });
-              pushToast(`„${card.title}“ in Tag ${targetDay} gelegt`, 'teal');
-            }}
-          />
-        )}
-
-        {activeScreen === 'planner' && (
-          <ThreeWeekPlannerScreen
-            days={project.days}
-            stops={project.stops}
+        {activeStep === 2 && (
+          <Step2PlanAndBudget
+            project={project}
             classConfig={activeStudentConfig}
             onUpdateDay={(dayNumber, patch: Partial<TripDay>) => {
               commitProject({
                 ...project,
                 days: project.days.map((d) =>
                   d.dayNumber === dayNumber ? { ...d, ...patch } : d
+                ),
+              });
+            }}
+            onApplyWeekStay={(startDay, endDay, stayText) => {
+              commitProject({
+                ...project,
+                days: project.days.map((d) =>
+                  d.dayNumber >= startDay && d.dayNumber <= endDay
+                    ? { ...d, accommodation: stayText }
+                    : d
+                ),
+              });
+            }}
+            onApplyWeekTransport={(startDay, endDay, transportText) => {
+              commitProject({
+                ...project,
+                days: project.days.map((d) =>
+                  d.dayNumber >= startDay && d.dayNumber <= endDay
+                    ? { ...d, transportNote: transportText }
+                    : d
                 ),
               });
             }}
@@ -826,28 +580,6 @@ export function App() {
                 ),
               });
             }}
-            onCopyAccommodationForward={(fromDay, countDays) => {
-              const source = project.days.find((d) => d.dayNumber === fromDay);
-              if (!source || !source.accommodation.trim()) return;
-              const maxNight = Math.max(1, totalDays - 1);
-              const maxTargetDay = Math.min(maxNight, fromDay + countDays);
-              commitProject({
-                ...project,
-                days: project.days.map((d) =>
-                  d.dayNumber > fromDay && d.dayNumber <= maxTargetDay && !d.accommodation.trim()
-                    ? { ...d, accommodation: source.accommodation }
-                    : d
-                ),
-              });
-              pushToast(`Unterkunft bis Tag ${maxTargetDay} übernommen`, 'teal');
-            }}
-          />
-        )}
-
-        {activeScreen === 'budget' && (
-          <BudgetLedgerScreen
-            project={project}
-            classConfig={activeStudentConfig}
             onAddBudgetItem={(itemData) => {
               const newItem: BudgetItem = {
                 ...itemData,
@@ -867,27 +599,82 @@ export function App() {
               });
               pushToast('Posten entfernt', 'amber');
             }}
+            onPromoteCardToBudget={(card) => {
+              if (card.category === 'destination') return;
+              const newBudgetItem: BudgetItem = {
+                id: `b-${Date.now()}`,
+                title: card.title,
+                category: card.category,
+                unitPrice: card.estimatedPriceEur || 0,
+                quantity: 1,
+                quantityUnit: card.pricePerUnitNote || 'Pauschal',
+                sourceNote: card.notes || 'Aus Merkzettel übernommen',
+                sourceUrl: card.sourceUrl || undefined,
+                linkedDay: card.assignedDay,
+                createdAt: new Date().toISOString(),
+              };
+              commitProject({
+                ...project,
+                budgetItems: [newBudgetItem, ...project.budgetItems],
+                researchCards: project.researchCards.map((c) =>
+                  c.id === card.id ? { ...c, addedToBudget: true } : c
+                ),
+              });
+              pushToast(`„${card.title}“ ins Kassenbuch übernommen`, 'teal');
+            }}
+            onPromoteCardToDay={(card, targetDay) => {
+              const newAct: DayActivity = {
+                id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                title: card.title,
+                timeOfDay: 'Ganztags',
+                notes: card.notes || card.sourceUrl || '',
+                estimatedCostEur: card.estimatedPriceEur,
+              };
+              commitProject({
+                ...project,
+                days: project.days.map((d) =>
+                  d.dayNumber === targetDay
+                    ? { ...d, activities: [...d.activities, newAct] }
+                    : d
+                ),
+                researchCards: project.researchCards.map((c) =>
+                  c.id === card.id
+                    ? { ...c, addedToPlanner: true, assignedDay: targetDay }
+                    : c
+                ),
+              });
+              pushToast(`„${card.title}“ in Tag ${targetDay} gelegt`, 'teal');
+            }}
+            onDeleteCard={(id) => {
+              commitProject({
+                ...project,
+                researchCards: project.researchCards.filter((c) => c.id !== id),
+              });
+            }}
+            onPrevStep={() => setActiveStep(1)}
+            onNextStep={() => setActiveStep(3)}
           />
         )}
 
-        {activeScreen === 'dossier' && (
-          <PrintDossierScreen
+        {activeStep === 3 && (
+          <Step3CheckAndExport
             project={project}
             classConfig={activeStudentConfig}
-            onImportProject={(imported) => {
-              commitProject(imported);
-            }}
-            onNotify={pushToast}
+            ampelChecks={ampelChecks}
+            onUpdateMotivation={(motivation) => commitProject({ ...project, motivation })}
+            onJumpToStep={setActiveStep}
             onOpenPresentation={() => setPresentationOpen(true)}
+            onImportProject={(imported) => commitProject(imported)}
+            onNotify={pushToast}
           />
         )}
-      </AppShellStarter>
+      </StudentWorkspaceShell>
 
       <KitModal
         isOpen={helpModalOpen}
         onClose={() => setHelpModalOpen(false)}
         title="Anleitung: So funktioniert Weltentdecker 6"
-        subtitle="Alle 5 Schritte im Überblick"
+        subtitle="In 3 einfachen Schritten zur fertigen Reise"
       >
         <WelcomeScreen
           classConfig={activeStudentConfig}
