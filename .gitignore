@@ -1,0 +1,21 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# Dependencies & Build
+node_modules
+dist
+dist-ssr
+
+# Local env & tool state
+.env
+.env.local
+.env.*.local
+.vercel
+.firebase
+
+# Editor
+.vscode/*
+!.vscode/extensions.json
+.DS_Store

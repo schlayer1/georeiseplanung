@@ -1,0 +1,287 @@
+/* HBS Skyline Design-Kit (Clean-Room MIT, HBS Frost Light) */
+
+.hbs-ground {
+  min-height: 100vh;
+  background: linear-gradient(180deg, #E2EBF0 0%, #D3E0E8 100%);
+  font-family: 'Outfit', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  color: #091D2E;
+}
+
+.font-outfit {
+  font-family: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+.font-mono-geist {
+  font-family: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Top-Lit Specular Bevel Surfaces */
+.hbs-stage {
+  border-radius: 32px;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg, #ECF2F6 0%, #E1EBF1 100%) padding-box,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(11, 123, 167, 0.18) 100%) border-box;
+  box-shadow: 0 18px 42px -22px rgba(9, 29, 46, 0.22);
+}
+
+.hbs-sidebar {
+  border-radius: 32px;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg, #F3F8FB 0%, #E7F0F5 100%) padding-box,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(11, 123, 167, 0.16) 100%) border-box;
+  box-shadow: 0 16px 36px -20px rgba(9, 29, 46, 0.18);
+}
+
+.hbs-card {
+  border-radius: 28px;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg, #FFFFFF 0%, #F7FBFC 100%) padding-box,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(11, 123, 167, 0.16) 100%) border-box;
+  box-shadow: 0 12px 28px -14px rgba(9, 29, 46, 0.12);
+}
+
+.hbs-subcard {
+  border-radius: 20px;
+  background: linear-gradient(180deg, #FFFFFF 0%, #F4F9FB 100%);
+  border: 1px solid rgba(11, 123, 167, 0.14);
+  box-shadow: 0 4px 14px -8px rgba(9, 29, 46, 0.08);
+}
+
+.hbs-hatched {
+  border-radius: 20px;
+  background-color: #F4F8FA;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(11, 123, 167, 0.04) 0px,
+    rgba(11, 123, 167, 0.04) 6px,
+    transparent 6px,
+    transparent 12px
+  );
+  border: 1px solid rgba(11, 123, 167, 0.12);
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.hbs-hatched:hover {
+  background-color: #EEF5F9;
+  border-color: rgba(11, 123, 167, 0.24);
+}
+
+/* Far-Left Rail */
+.hbs-rail-upper {
+  border-radius: 32px;
+  background: linear-gradient(180deg, #16334B 0%, #091D2E 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 16px 32px -12px rgba(9, 29, 46, 0.45);
+}
+
+.hbs-rail-btn-active {
+  background: linear-gradient(180deg, #1E4C70 0%, #10324E 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 8px 16px -6px rgba(0, 0, 0, 0.45);
+}
+
+.hbs-rail-indicator {
+  width: 3px;
+  height: 22px;
+  border-radius: 999px;
+  background: #00A896;
+  box-shadow: 0 0 12px rgba(0, 168, 150, 0.85);
+}
+
+.hbs-rail-lower {
+  border-radius: 32px;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg, #F3F8FB 0%, #E7F0F5 100%) padding-box,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(11, 123, 167, 0.16) 100%) border-box;
+  box-shadow: 0 12px 26px -14px rgba(9, 29, 46, 0.16);
+}
+
+/* Recessed Wells & Raised Pills */
+.hbs-recessed {
+  background: #DCE6EE;
+  box-shadow: inset 0 1px 2px rgba(9, 29, 46, 0.12);
+  border: 1px solid rgba(9, 29, 46, 0.06);
+}
+
+.hbs-raised-pill {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F0F6FA 100%);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 10px 20px -8px rgba(9, 29, 46, 0.16), 0 1px 2px rgba(9, 29, 46, 0.06);
+}
+
+/* Tactile Glossy Buttons */
+.hbs-btn-base {
+  transition: background 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms ease,
+    border-color 150ms ease,
+    transform 120ms ease;
+}
+
+.hbs-btn-dark {
+  background: linear-gradient(180deg, #1E3E59 0%, #0F293F 55%, #091D2E 100%);
+  color: #FFFFFF;
+  border: 1px solid #06131F;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 10px 20px -8px rgba(9, 29, 46, 0.45);
+}
+.hbs-btn-dark:hover {
+  background: linear-gradient(180deg, #274D6D 0%, #14344F 60%, #0C253A 100%);
+}
+.hbs-btn-dark:active {
+  background: #091D2E;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.5);
+  transform: translateY(0.5px);
+}
+
+.hbs-btn-primary {
+  background: linear-gradient(180deg, #118DBB 0%, #0B7BA7 55%, #00587A 100%);
+  color: #FFFFFF;
+  border: 1px solid #005373;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 8px 18px -8px rgba(11, 123, 167, 0.45);
+}
+.hbs-btn-primary:hover {
+  background: linear-gradient(180deg, #169ACA 0%, #0B7BA7 65%, #006185 100%);
+}
+.hbs-btn-primary:active {
+  background: #00587A;
+  box-shadow: inset 0 2px 5px rgba(9, 29, 46, 0.45);
+  transform: translateY(0.5px);
+}
+
+.hbs-btn-secondary {
+  background: linear-gradient(180deg, #FFFFFF 0%, #EFF5F8 100%);
+  color: #091D2E;
+  border: 1px solid rgba(11, 123, 167, 0.18);
+  box-shadow: 0 2px 6px -2px rgba(9, 29, 46, 0.08);
+}
+.hbs-btn-secondary:hover {
+  background: linear-gradient(180deg, #F8FBFC 0%, #E5EFF5 100%);
+  border-color: rgba(11, 123, 167, 0.3);
+}
+.hbs-btn-secondary:active {
+  background: #E5EFF5;
+  box-shadow: inset 0 2px 4px rgba(9, 29, 46, 0.14);
+  transform: translateY(0.5px);
+}
+
+.hbs-btn-teal {
+  background: linear-gradient(180deg, #00BEAA 0%, #00A896 58%, #007D6F 100%);
+  color: #FFFFFF;
+  border: 1px solid #006B5F;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 8px 18px -8px rgba(0, 107, 95, 0.38);
+}
+.hbs-btn-teal:hover {
+  background: linear-gradient(180deg, #0CCBB7 0%, #00A896 68%, #008A7B 100%);
+}
+.hbs-btn-teal:active {
+  background: #007D6F;
+  box-shadow: inset 0 2px 5px rgba(9, 29, 46, 0.38);
+  transform: translateY(0.5px);
+}
+
+.hbs-btn-action {
+  background: linear-gradient(180deg, #FFA524 0%, #F39200 58%, #C97600 100%);
+  color: #FFFFFF;
+  border: 1px solid #B56900;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 8px 18px -8px rgba(167, 99, 0, 0.4);
+}
+.hbs-btn-action:hover {
+  background: linear-gradient(180deg, #FFAE38 0%, #F39200 68%, #D68000 100%);
+}
+.hbs-btn-action:active {
+  background: #C97600;
+  box-shadow: inset 0 2px 5px rgba(9, 29, 46, 0.38);
+  transform: translateY(0.5px);
+}
+
+.hbs-btn-danger {
+  background: linear-gradient(180deg, #F05252 0%, #DC2626 58%, #B91C1C 100%);
+  color: #FFFFFF;
+  border: 1px solid #991B1B;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 18px -8px rgba(153, 27, 27, 0.36);
+}
+.hbs-btn-danger:hover {
+  background: linear-gradient(180deg, #F87171 0%, #DC2626 68%, #B91C1C 100%);
+}
+.hbs-btn-danger:active {
+  background: #B91C1C;
+  box-shadow: inset 0 2px 5px rgba(9, 29, 46, 0.4);
+  transform: translateY(0.5px);
+}
+
+/* Badges, Keycaps, Hairlines & Zero-Jitter Rows */
+.hbs-glow-teal {
+  background: #00A896;
+  color: #FFFFFF;
+  box-shadow: 0 0 14px rgba(0, 168, 150, 0.45);
+}
+
+.hbs-glow-amber {
+  background: #F39200;
+  color: #FFFFFF;
+  box-shadow: 0 0 14px rgba(243, 146, 0, 0.42);
+}
+
+.hbs-keycap {
+  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-size: 11px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: #FFFFFF;
+  color: #4A5568;
+  border: 1px solid rgba(9, 29, 46, 0.14);
+  border-bottom-width: 2px;
+  box-shadow: 0 1px 1px rgba(9, 29, 46, 0.06);
+}
+
+.hbs-keycap-dark {
+  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-size: 11px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+}
+
+.hbs-hairline {
+  box-shadow: inset 0 1px 0 rgba(11, 123, 167, 0.12);
+}
+
+.hbs-row-hover {
+  transition: background-color 150ms ease;
+}
+
+.hbs-row-hover:hover {
+  background-color: rgba(11, 123, 167, 0.06);
+}
+
+.hbs-incident-banner {
+  border-radius: 20px;
+  background: linear-gradient(180deg, #FFF7F6 0%, #FEF2F2 100%);
+  border: 1px solid rgba(220, 38, 38, 0.2);
+  border-left: 4px solid #DC2626;
+}
+
+.hbs-warning-banner {
+  border-radius: 20px;
+  background: linear-gradient(180deg, #FFFDF8 0%, #FEF7EE 100%);
+  border: 1px solid rgba(243, 146, 0, 0.25);
+  border-left: 4px solid #F39200;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

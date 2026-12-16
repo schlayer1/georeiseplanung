@@ -1,0 +1,66 @@
+@import './styles/kit.css';
+@import 'leaflet/dist/leaflet.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    @apply text-hbs-slate bg-[#D3E0E8] antialiased;
+  }
+}
+
+/* Custom Leaflet HBS styling */
+.leaflet-container {
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  border-radius: 20px;
+  z-index: 1;
+}
+
+.hbs-map-pin {
+  background: transparent;
+  border: none;
+}
+
+/* Print Isolation Standard (responsive-school-apps Section E) */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm 14mm;
+  }
+
+  body,
+  .hbs-ground,
+  .hbs-stage {
+    background: #ffffff !important;
+    color: #091d2e !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    min-height: auto !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .print\:hidden {
+    display: none !important;
+  }
+
+  #printable-dossier {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: #ffffff !important;
+  }
+
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

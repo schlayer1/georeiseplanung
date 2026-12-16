@@ -1,0 +1,323 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Shared Firebase project: "digitalerunterricht"
+    // Served apps:
+    //   1. "grundgesetzmappe" (collections: settings, submissions)
+    //   2. "Reiseplanungsapp Geo" (collection: georeiseplanung_trips)
+    //
+    // Auth model:
+    //   All clients (students and teacher) authenticate via Firebase
+    //   Anonymous Authentication (request.auth != null). Students
+    //   resume sessions across shared school iPads using a mnemonic
+    //   studentCode (e.g., "LUMU"); teacher mode is currently unlocked
+    //   client-side.
+    //   NOTE: Because anonymous auth does not carry a verified teacher
+    //   custom claim, any authenticated session can write settings and
+    //   read/write/delete submissions and trip documents within schema
+    //   bounds.
+    //
+    // Collection: settings (grundgesetzmappe)
+    // Document ID: classConfig (only 'classConfig' is writable)
+    // Fields:
+    //   - globalUnlockIndex: int (required, 0..20) - Highest unlocked chapter index
+    //   - updatedAt: string (optional, 1..64 chars) - ISO timestamp of last update
+    //
+    // Collection: submissions (grundgesetzmappe)
+    // Document ID: {studentCode} matching ^[A-Z0-9_-]{2,24}$
+    // Fields:
+    //   - docId: string (optional, 1..40 chars)
+    //   - studentCode: string (required, 2..24 chars, must match doc ID, immutable)
+    //   - firstName: string (required, 0..80 chars; firstName or lastName non-empty)
+    //   - lastName: string (required, 0..80 chars; firstName or lastName non-empty)
+    //   - studentName: string (optional, 0..160 chars)
+    //   - schoolClass: string (required, 1..20 chars)
+    //   - year: string (optional, 0..20 chars)
+    //   - target: string (optional, 0..2000 chars)
+    //   - answers: map (optional, <= 200 keys)
+    //   - scaffoldingUsage: map (optional, <= 100 keys)
+    //   - bingoState: map (optional, <= 30 keys)
+    //   - fourCorners: map (optional, <= 20 keys)
+    //   - unlockedChapters: list (optional, <= 30 items)
+    //   - activeChapter: string (optional, 0..30 chars)
+    //   - progressPercent: number (optional, 0..100)
+    //   - scores: map (optional, <= 50 keys)
+    //   - totalScore: number (optional, 0..1000)
+    //   - maxTotalScore: number (optional, 0..1000)
+    //   - teacherComment: string (optional, 0..4000 chars)
+    //   - ownerUid: string (optional, 0..128 chars)
+    //   - createdAt: string (optional, 1..64 chars, immutable once set)
+    //   - lastUpdated: string (required, 1..64 chars)
+    //
+    // Collection: georeiseplanung_trips (Reiseplanungsapp Geo)
+    // Document ID: {studentCode} matching ^[A-Z0-9_-]{2,24}$
+    // Fields:
+    //   - id: string (required, 1..80 chars) - Client-generated project ID
+    //   - studentCode: string (required, 2..24 chars, must match doc ID, immutable)
+    //   - studentName: string (required, 1..160 chars)
+    //   - className: string (required, 1..20 chars)
+    //   - groupMembers: string (required, 0..300 chars)
+    //   - tripTitle: string (required, 0..200 chars)
+    //   - startOrigin: string (required, 0..160 chars)
+    //   - travelSeason: string (required, 0..160 chars)
+    //   - motivation: string (required, 0..4000 chars)
+    //   - stops: list (required, <= 40 items)
+    //   - days: list (required, <= 21 items)
+    //   - budgetItems: list (required, <= 200 items)
+    //   - researchCards: list (required, <= 150 items)
+    //   - ownerUid: string (optional, 0..128 chars)
+    //   - createdAt: string (optional, 1..64 chars, immutable once set)
+    //   - updatedAt: string (required, 1..64 chars)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is string &&
+         request.resource.data[field].size() >= minLen &&
+         request.resource.data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalMap(field, maxKeys) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is map &&
+         request.resource.data[field].size() <= maxKeys);
+    }
+
+    function isValidList(listData, maxSize) {
+      return listData is list && listData.size() <= maxSize;
+    }
+
+    function isValidOptionalList(field, maxSize) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is list &&
+         request.resource.data[field].size() <= maxSize);
+    }
+
+    function isValidOptionalNumber(field, minVal, maxVal) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is number &&
+         request.resource.data[field] >= minVal &&
+         request.resource.data[field] <= maxVal);
+    }
+
+    function isValidStudentCodeId(studentCode) {
+      return studentCode.matches('^[A-Z0-9_-]{2,24}$');
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidClassConfig(data) {
+      return hasOnlyAllowedFields(['globalUnlockIndex', 'updatedAt']) &&
+        hasRequiredFields(['globalUnlockIndex']) &&
+        data.globalUnlockIndex is int &&
+        data.globalUnlockIndex >= 0 &&
+        data.globalUnlockIndex <= 20 &&
+        isValidOptionalString('updatedAt', 1, 64);
+    }
+
+    function isValidSubmission(data, studentCode) {
+      return hasOnlyAllowedFields([
+          'docId',
+          'studentCode',
+          'firstName',
+          'lastName',
+          'studentName',
+          'schoolClass',
+          'year',
+          'target',
+          'answers',
+          'scaffoldingUsage',
+          'bingoState',
+          'fourCorners',
+          'unlockedChapters',
+          'activeChapter',
+          'progressPercent',
+          'scores',
+          'totalScore',
+          'maxTotalScore',
+          'teacherComment',
+          'ownerUid',
+          'createdAt',
+          'lastUpdated'
+        ]) &&
+        hasRequiredFields([
+          'studentCode',
+          'firstName',
+          'lastName',
+          'schoolClass',
+          'lastUpdated'
+        ]) &&
+        validStringLength('studentCode', 2, 24) &&
+        data.studentCode == studentCode &&
+        validStringLength('firstName', 0, 80) &&
+        validStringLength('lastName', 0, 80) &&
+        (data.firstName.size() > 0 || data.lastName.size() > 0) &&
+        validStringLength('schoolClass', 1, 20) &&
+        validStringLength('lastUpdated', 1, 64) &&
+        isValidOptionalString('docId', 1, 40) &&
+        isValidOptionalString('studentName', 0, 160) &&
+        isValidOptionalString('year', 0, 20) &&
+        isValidOptionalString('target', 0, 2000) &&
+        isValidOptionalMap('answers', 200) &&
+        isValidOptionalMap('scaffoldingUsage', 100) &&
+        isValidOptionalMap('bingoState', 30) &&
+        isValidOptionalMap('fourCorners', 20) &&
+        isValidOptionalList('unlockedChapters', 30) &&
+        isValidOptionalString('activeChapter', 0, 30) &&
+        isValidOptionalNumber('progressPercent', 0, 100) &&
+        isValidOptionalMap('scores', 50) &&
+        isValidOptionalNumber('totalScore', 0, 1000) &&
+        isValidOptionalNumber('maxTotalScore', 0, 1000) &&
+        isValidOptionalString('teacherComment', 0, 4000) &&
+        isValidOptionalString('ownerUid', 0, 128) &&
+        isValidOptionalString('createdAt', 1, 64);
+    }
+
+    function immutableSubmissionFieldsPreserved() {
+      return (!('studentCode' in resource.data) ||
+          request.resource.data.studentCode == resource.data.studentCode) &&
+        (!('createdAt' in resource.data) ||
+          request.resource.data.createdAt == resource.data.createdAt);
+    }
+
+    function isValidTripProject(data, studentCode) {
+      return hasOnlyAllowedFields([
+          'id',
+          'studentCode',
+          'studentName',
+          'className',
+          'groupMembers',
+          'tripTitle',
+          'startOrigin',
+          'travelSeason',
+          'motivation',
+          'stops',
+          'days',
+          'budgetItems',
+          'researchCards',
+          'ownerUid',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'id',
+          'studentCode',
+          'studentName',
+          'className',
+          'groupMembers',
+          'tripTitle',
+          'startOrigin',
+          'travelSeason',
+          'motivation',
+          'stops',
+          'days',
+          'budgetItems',
+          'researchCards',
+          'updatedAt'
+        ]) &&
+        validStringLength('id', 1, 80) &&
+        validStringLength('studentCode', 2, 24) &&
+        data.studentCode == studentCode &&
+        validStringLength('studentName', 1, 160) &&
+        validStringLength('className', 1, 20) &&
+        validStringLength('groupMembers', 0, 300) &&
+        validStringLength('tripTitle', 0, 200) &&
+        validStringLength('startOrigin', 0, 160) &&
+        validStringLength('travelSeason', 0, 160) &&
+        validStringLength('motivation', 0, 4000) &&
+        isValidList(data.stops, 40) &&
+        isValidList(data.days, 21) &&
+        isValidList(data.budgetItems, 200) &&
+        isValidList(data.researchCards, 150) &&
+        isValidOptionalString('ownerUid', 0, 128) &&
+        isValidOptionalString('createdAt', 1, 64) &&
+        validStringLength('updatedAt', 1, 64);
+    }
+
+    function immutableTripFieldsPreserved() {
+      return (!('studentCode' in resource.data) ||
+          ('studentCode' in request.resource.data &&
+           request.resource.data.studentCode == resource.data.studentCode)) &&
+        (!('createdAt' in resource.data) ||
+          ('createdAt' in request.resource.data &&
+           request.resource.data.createdAt == resource.data.createdAt));
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /settings/{settingId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+        settingId == 'classConfig' &&
+        isValidClassConfig(request.resource.data);
+      allow update: if isAuthenticated() &&
+        settingId == 'classConfig' &&
+        isValidClassConfig(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /submissions/{studentCode} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+        isValidStudentCodeId(studentCode) &&
+        isValidSubmission(request.resource.data, studentCode);
+      allow update: if isAuthenticated() &&
+        isValidStudentCodeId(studentCode) &&
+        isValidSubmission(request.resource.data, studentCode) &&
+        immutableSubmissionFieldsPreserved();
+      allow delete: if isAuthenticated() &&
+        isValidStudentCodeId(studentCode);
+    }
+
+    match /georeiseplanung_trips/{studentCode} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() &&
+        isValidStudentCodeId(studentCode) &&
+        isValidTripProject(request.resource.data, studentCode);
+      allow update: if isAuthenticated() &&
+        isValidStudentCodeId(studentCode) &&
+        isValidTripProject(request.resource.data, studentCode) &&
+        immutableTripFieldsPreserved();
+      allow delete: if isAuthenticated() &&
+        isValidStudentCodeId(studentCode);
+    }
+
+    // Default deny for all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
