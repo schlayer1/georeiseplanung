@@ -1,7 +1,8 @@
 import {
   BudgetCategory,
   BUDGET_CATEGORY_META,
-  TRIP_CONSTRAINTS,
+  ClassTripConfig,
+  DEFAULT_CLASS_CONFIG,
   TripProject,
   TripStop,
 } from '../types/trip';
@@ -57,7 +58,10 @@ export function calculateTotalRouteKm(stops: TripStop[]): number {
   return sum;
 }
 
-export function calculateBudgetSummary(project: TripProject): BudgetSummary {
+export function calculateBudgetSummary(
+  project: TripProject,
+  config: ClassTripConfig = DEFAULT_CLASS_CONFIG
+): BudgetSummary {
   const byCategory: Record<BudgetCategory, number> = {
     travel_main: 0,
     local_transport: 0,
@@ -74,15 +78,15 @@ export function calculateBudgetSummary(project: TripProject): BudgetSummary {
   }
 
   const totalSpent = Object.values(byCategory).reduce((acc, v) => acc + v, 0);
-  const remaining = TRIP_CONSTRAINTS.MAX_BUDGET_EUR - totalSpent;
-  const percentUsed = (totalSpent / TRIP_CONSTRAINTS.MAX_BUDGET_EUR) * 100;
+  const remaining = config.maxBudgetEur - totalSpent;
+  const percentUsed = (totalSpent / Math.max(1, config.maxBudgetEur)) * 100;
 
   return {
     totalSpent,
     remaining,
     percentUsed,
-    perPerson: totalSpent / TRIP_CONSTRAINTS.PERSON_COUNT,
-    perDay: totalSpent / TRIP_CONSTRAINTS.TOTAL_DAYS,
+    perPerson: totalSpent / Math.max(1, config.personCount),
+    perDay: totalSpent / Math.max(1, config.totalDays),
     byCategory,
   };
 }
@@ -96,24 +100,29 @@ export function formatEur(amount: number): string {
 }
 
 /**
- * Didaktischer Realismus-Check: Bewertet Vollständigkeit und Plausibilität
- * (inkl. Geografie-Steckbrief und Entfernungs-/Verkehrsmittel-Logik),
- * liefert gezielte Denkfragen für Klasse 6, ohne selbst Inhalte zu erfinden.
+ * Didaktischer Realismus-Check mit dynamischen Klassen-Vorgaben (Budget, Reisedauer, Personen).
  */
-export function evaluateRealism(project: TripProject): {
+export function evaluateRealism(
+  project: TripProject,
+  config: ClassTripConfig = DEFAULT_CLASS_CONFIG
+): {
   checks: RealismCheckItem[];
   scorePercent: number;
   statusTone: 'healthy' | 'attention' | 'failed';
   statusLabel: string;
 } {
-  const summary = calculateBudgetSummary(project);
+  const summary = calculateBudgetSummary(project, config);
   const checks: RealismCheckItem[] = [];
+  const totalDays = config.totalDays;
+  const totalNights = Math.max(0, totalDays - 1);
+  const personCount = config.personCount;
 
-  // 1. Budget-Grenze (15.000 €)
+  // 1. Budget-Grenze
+  const formattedMaxBudget = formatEur(config.maxBudgetEur);
   if (summary.totalSpent === 0) {
     checks.push({
       id: 'budget-limit',
-      title: '15.000 €-Budget einhalten',
+      title: `${formattedMaxBudget}-Budget einhalten`,
       severity: 'info',
       detail: 'Du hast noch keine Kosten im Kassenbuch eingetragen.',
       hintQuestion: 'Welche großen Kostenblöcke fallen zuerst an (Flug/Zug, Unterkunft)?',
@@ -121,7 +130,7 @@ export function evaluateRealism(project: TripProject): {
   } else if (summary.remaining < 0) {
     checks.push({
       id: 'budget-limit',
-      title: '15.000 €-Budget einhalten',
+      title: `${formattedMaxBudget}-Budget einhalten`,
       severity: 'fail',
       detail: `Budget um ${formatEur(Math.abs(summary.remaining))} überschritten!`,
       hintQuestion:
@@ -130,7 +139,7 @@ export function evaluateRealism(project: TripProject): {
   } else {
     checks.push({
       id: 'budget-limit',
-      title: '15.000 €-Budget einhalten',
+      title: `${formattedMaxBudget}-Budget einhalten`,
       severity: 'pass',
       detail: `${formatEur(summary.totalSpent)} verplant · ${formatEur(summary.remaining)} Restbudget.`,
       hintQuestion: 'Bleibt euer Budget auch bei kleinen Preisänderungen stabil?',
@@ -252,82 +261,82 @@ export function evaluateRealism(project: TripProject): {
   // 5. An- und Abreise
   const mainTravelItems = project.budgetItems.filter((b) => b.category === 'travel_main');
   const day1HasTransport = Boolean(project.days[0]?.transportNote.trim());
-  const day21HasTransport = Boolean(project.days[20]?.transportNote.trim());
+  const lastDayHasTransport = Boolean(project.days[totalDays - 1]?.transportNote.trim());
   if (summary.byCategory.travel_main === 0) {
     checks.push({
       id: 'travel-main',
-      title: 'An- & Abreise für 4 Personen',
+      title: `An- & Abreise für ${personCount} Personen`,
       severity: 'fail',
       detail: '0 € in der Kategorie „An- & Abreise“ eingetragen.',
-      hintQuestion:
-        'Wie kommt ihr hin UND wieder zurück? Habt ihr die Tickets für alle 4 Personen gerechnet?',
+      hintQuestion: `Wie kommt ihr hin UND wieder zurück? Habt ihr die Tickets für alle ${personCount} Personen gerechnet?`,
     });
-  } else if (mainTravelItems.length === 1 && !day21HasTransport) {
+  } else if (mainTravelItems.length === 1 && !lastDayHasTransport) {
     checks.push({
       id: 'travel-main',
-      title: 'An- & Abreise für 4 Personen',
+      title: `An- & Abreise für ${personCount} Personen`,
       severity: 'warn',
-      detail: 'Anreise eingetragen, aber Tag 21 hat noch keinen Rückreise-Vermerk.',
-      hintQuestion: 'Ist im Preis wirklich die Rückfahrt/der Rückflug am 21. Tag schon enthalten?',
+      detail: `Anreise eingetragen, aber Tag ${totalDays} hat noch keinen Rückreise-Vermerk.`,
+      hintQuestion: `Ist im Preis wirklich die Rückfahrt/der Rückflug am ${totalDays}. Tag schon enthalten?`,
     });
   } else {
     checks.push({
       id: 'travel-main',
-      title: 'An- & Abreise für 4 Personen',
+      title: `An- & Abreise für ${personCount} Personen`,
       severity: 'pass',
       detail: `${formatEur(summary.byCategory.travel_main)} für Hauptverkehrsmittel eingeplant.${
-        day1HasTransport && day21HasTransport ? ' (Tag 1 & 21 vermerkt)' : ''
+        day1HasTransport && lastDayHasTransport ? ` (Tag 1 & ${totalDays} vermerkt)` : ''
       }`,
       hintQuestion: 'Kommt ihr rechtzeitig vom Bahnhof/Flughafen zur ersten Unterkunft?',
     });
   }
 
-  // 6. Unterkunft für 3 Wochen (20 Nächte / 21 Tage)
-  const daysWithAccommodation = project.days.filter(
-    (d) => d.dayNumber < 21 && d.accommodation.trim().length > 0
-  ).length;
-  if (summary.byCategory.accommodation === 0) {
-    checks.push({
-      id: 'accommodation',
-      title: 'Unterkunft für 20 Nächte',
-      severity: 'fail',
-      detail: 'Noch keine Übernachtungskosten eingetragen.',
-      hintQuestion: 'Wo schlafen 4 Personen in den 20 Nächten zwischen Tag 1 und Tag 21?',
-    });
-  } else if (daysWithAccommodation < 15) {
-    checks.push({
-      id: 'accommodation',
-      title: 'Unterkunft für 20 Nächte',
-      severity: 'warn',
-      detail: `Kosten sind drin (${formatEur(
-        summary.byCategory.accommodation
-      )}), aber erst ${daysWithAccommodation} von 20 Nächten im Tagesplan eingetragen.`,
-      hintQuestion:
-        'Schaut im 21-Tage-Planer nach: Habt ihr für jede Nacht einen Schlafplatz notiert?',
-    });
-  } else {
-    checks.push({
-      id: 'accommodation',
-      title: 'Unterkunft für 20 Nächte',
-      severity: 'pass',
-      detail: `${daysWithAccommodation}/20 Übernachtungstage dokumentiert (${formatEur(
-        summary.byCategory.accommodation
-      )}).`,
-      hintQuestion: 'Passt die Unterkunft (4 Betten / Familienzimmer) zur Gruppengröße?',
-    });
+  // 6. Unterkunft für alle Nächte
+  if (totalNights > 0) {
+    const daysWithAccommodation = project.days.filter(
+      (d) => d.dayNumber < totalDays && d.accommodation.trim().length > 0
+    ).length;
+    const minRecommendedNights = Math.max(1, Math.ceil(totalNights * 0.7));
+    if (summary.byCategory.accommodation === 0) {
+      checks.push({
+        id: 'accommodation',
+        title: `Unterkunft für ${totalNights} Nächte`,
+        severity: 'fail',
+        detail: 'Noch keine Übernachtungskosten eingetragen.',
+        hintQuestion: `Wo schlafen ${personCount} Personen in den ${totalNights} Nächten zwischen Tag 1 und Tag ${totalDays}?`,
+      });
+    } else if (daysWithAccommodation < minRecommendedNights) {
+      checks.push({
+        id: 'accommodation',
+        title: `Unterkunft für ${totalNights} Nächte`,
+        severity: 'warn',
+        detail: `Kosten sind drin (${formatEur(
+          summary.byCategory.accommodation
+        )}), aber erst ${daysWithAccommodation} von ${totalNights} Nächten im Tagesplan eingetragen.`,
+        hintQuestion: `Schaut im ${totalDays}-Tage-Planer nach: Habt ihr für jede Nacht einen Schlafplatz notiert?`,
+      });
+    } else {
+      checks.push({
+        id: 'accommodation',
+        title: `Unterkunft für ${totalNights} Nächte`,
+        severity: 'pass',
+        detail: `${daysWithAccommodation}/${totalNights} Übernachtungstage dokumentiert (${formatEur(
+          summary.byCategory.accommodation
+        )}).`,
+        hintQuestion: 'Passt die Unterkunft zur Gruppengröße?',
+      });
+    }
   }
 
-  // 7. Verpflegung (realistisch für 4 Personen × 21 Tage)
+  // 7. Verpflegung
   const foodPerPersonPerDay =
-    summary.byCategory.food / (TRIP_CONSTRAINTS.PERSON_COUNT * TRIP_CONSTRAINTS.TOTAL_DAYS);
+    summary.byCategory.food / (Math.max(1, personCount) * Math.max(1, totalDays));
   if (summary.byCategory.food === 0) {
     checks.push({
       id: 'food',
       title: 'Verpflegung (Essen & Trinken)',
       severity: 'fail',
-      detail: '0 € für Verpflegung! Niemand kann 3 Wochen ohne Essen reisen.',
-      hintQuestion:
-        'Wie viel kostet Essen pro Person am Tag im Zielland? Multipliziere mit 4 Personen × 21 Tagen!',
+      detail: `0 € für Verpflegung! Niemand kann ${totalDays} Tage ohne Essen reisen.`,
+      hintQuestion: `Wie viel kostet Essen pro Person am Tag? Multipliziere mit ${personCount} Personen × ${totalDays} Tagen!`,
     });
   } else if (foodPerPersonPerDay < 10) {
     checks.push({
@@ -351,34 +360,34 @@ export function evaluateRealism(project: TripProject): {
     });
   }
 
-  // 8. Unternehmungen über die 3 Wochen
+  // 8. Unternehmungen
   const totalActivities = project.days.reduce((sum, d) => sum + d.activities.length, 0);
   const daysWithActivities = project.days.filter((d) => d.activities.length > 0).length;
+  const minActivityDays = Math.max(2, Math.ceil(totalDays * 0.45));
   if (totalActivities === 0) {
     checks.push({
       id: 'activities',
-      title: 'Unternehmungen in 3 Wochen',
+      title: `Unternehmungen in ${totalDays} Tagen`,
       severity: 'fail',
-      detail: 'Noch keine einzige Unternehmung im 21-Tage-Plan eingetragen.',
+      detail: `Noch keine einzige Unternehmung im ${totalDays}-Tage-Plan eingetragen.`,
       hintQuestion: 'Was wollt ihr vor Ort entdecken (Museen, Natur, Strände, Städte, Ausflüge)?',
     });
-  } else if (daysWithActivities < 10) {
+  } else if (daysWithActivities < minActivityDays) {
     checks.push({
       id: 'activities',
-      title: 'Unternehmungen in 3 Wochen',
+      title: `Unternehmungen in ${totalDays} Tagen`,
       severity: 'warn',
-      detail: `Bisher ${totalActivities} Unternehmungen an ${daysWithActivities} von 21 Tagen geplant.`,
+      detail: `Bisher ${totalActivities} Unternehmungen an ${daysWithActivities} von ${totalDays} Tagen geplant.`,
       hintQuestion:
         'Was passiert an den übrigen Tagen? Auch Ruhetage oder Strandtage sollten kurz benannt sein.',
     });
   } else {
     checks.push({
       id: 'activities',
-      title: 'Unternehmungen in 3 Wochen',
+      title: `Unternehmungen in ${totalDays} Tagen`,
       severity: 'pass',
-      detail: `${totalActivities} Programmpunkte auf ${daysWithActivities}/21 Tagen verteilt.`,
-      hintQuestion:
-        'Sind die Eintrittspreise für alle 4 Personen (inkl. Kinderermäßigung) im Kassenbuch?',
+      detail: `${totalActivities} Programmpunkte auf ${daysWithActivities}/${totalDays} Tagen verteilt.`,
+      hintQuestion: `Sind die Eintrittspreise für alle ${personCount} Personen im Kassenbuch?`,
     });
   }
 
@@ -403,8 +412,9 @@ export function evaluateRealism(project: TripProject): {
   }
 
   // 10. Notfall-Puffer
+  const minReserve = Math.max(150, Math.round(config.maxBudgetEur * 0.02));
   const totalReserve = summary.byCategory.buffer + Math.max(0, summary.remaining);
-  if (summary.totalSpent > 0 && totalReserve < 300) {
+  if (summary.totalSpent > 0 && totalReserve < minReserve) {
     checks.push({
       id: 'buffer',
       title: 'Notfall-Puffer & Reserve',
@@ -423,7 +433,7 @@ export function evaluateRealism(project: TripProject): {
     });
   }
 
-  // 11. Eigene Begründung für das Reisedossier
+  // 11. Eigene Begründung
   if (project.motivation.trim().length < 20) {
     checks.push({
       id: 'motivation',

@@ -11,11 +11,14 @@ import {
   Map as MapIcon,
   Wallet,
 } from 'lucide-react';
+import { formatEur } from '../../lib/realism';
+import { ClassTripConfig, DEFAULT_CLASS_CONFIG, formatDurationLabel } from '../../types/trip';
 import { KitButton } from '../ui/Primitives';
 
 interface WelcomeScreenProps {
   onStart: () => void;
   isModalOverlay?: boolean;
+  classConfig?: ClassTripConfig;
 }
 
 const WORKFLOW_STEPS = [
@@ -42,8 +45,8 @@ const WORKFLOW_STEPS = [
   },
   {
     step: '04',
-    title: '21 Tage planen & Kassenbuch führen',
-    desc: 'Verteilt Schlafplätze (20 Nächte) und Unternehmungen auf die 3 Wochen und berechnet alle Kosten sauber mit Einzelpreis × Anzahl (z. B. 4 Personen oder 20 Nächte).',
+    title: 'Tagesplan & Kassenbuch führen',
+    desc: 'Verteilt Schlafplätze und Unternehmungen auf alle Reisetage und berechnet alle Kosten sauber mit Einzelpreis × Anzahl (z. B. Personen oder Nächte).',
     icon: CalendarDays,
     tone: 'bg-hbs-blue-soft text-hbs-blue-dark border-hbs-blue/20',
   },
@@ -59,7 +62,10 @@ const WORKFLOW_STEPS = [
 export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   onStart,
   isModalOverlay = false,
+  classConfig = DEFAULT_CLASS_CONFIG,
 }) => {
+  const durationLabel = formatDurationLabel(classConfig.totalDays);
+  const nights = Math.max(0, classConfig.totalDays - 1);
   return (
     <div
       className={
@@ -90,7 +96,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
                 Willkommen bei Weltentdecker 6 · Geografie
               </div>
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-hbs-slate-dark font-outfit mt-0.5">
-                So plant ihr eure eigene 3-Wochen-Reise
+                So plant ihr eure eigene Reise
               </h1>
               <p className="text-xs sm:text-sm text-hbs-slate-muted mt-1">
                 Heimbürgeschule Kahla · Eure digitale Werkbank zum Forschen, Rechnen und Planen
@@ -116,7 +122,9 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
               <div className="font-mono-geist text-[10px] uppercase tracking-wider text-hbs-slate-muted">
                 Maximalbudget
               </div>
-              <div className="text-lg font-bold text-hbs-slate-dark font-outfit">15.000 Euro</div>
+              <div className="text-lg font-bold text-hbs-slate-dark font-outfit">
+                {formatEur(classConfig.maxBudgetEur)}
+              </div>
             </div>
           </div>
 
@@ -128,7 +136,9 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
               <div className="font-mono-geist text-[10px] uppercase tracking-wider text-hbs-slate-muted">
                 Reisegruppe
               </div>
-              <div className="text-lg font-bold text-hbs-slate-dark font-outfit">4 Personen</div>
+              <div className="text-lg font-bold text-hbs-slate-dark font-outfit">
+                {classConfig.personCount} Personen
+              </div>
             </div>
           </div>
 
@@ -141,7 +151,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
                 Reisedauer
               </div>
               <div className="text-lg font-bold text-hbs-slate-dark font-outfit">
-                3 Wochen (21 Tage)
+                {durationLabel}
               </div>
             </div>
           </div>
@@ -156,8 +166,8 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
             </div>
             <p>
               Die App schlägt euch keine fertige Reise vor und erfindet keine Preise. Ihr
-              recherchiert echte Verbindungen, Unterkünfte, Essen und Ausflüge für 4 Personen und
-              entscheidet selbst, ob euer Plan realistisch ist.
+              recherchiert echte Verbindungen, Unterkünfte ({nights} Nächte), Essen und Ausflüge für{' '}
+              {classConfig.personCount} Personen und entscheidet selbst, ob euer Plan realistisch ist.
             </p>
           </div>
         </div>

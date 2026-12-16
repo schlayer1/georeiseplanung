@@ -17,15 +17,18 @@ import {
   formatEur,
 } from '../../lib/realism';
 import {
+  ClassTripConfig,
+  DEFAULT_CLASS_CONFIG,
   EMPTY_GEO_PROFILE,
+  formatDurationLabel,
   GeoProfile,
-  TRIP_CONSTRAINTS,
   TripProject,
 } from '../../types/trip';
 import { KitButton, StatusPill } from '../ui/Primitives';
 
 interface OverviewRealismScreenProps {
   project: TripProject;
+  classConfig?: ClassTripConfig;
   onUpdateProjectMeta: (patch: Partial<TripProject>) => void;
   onNavigate: (tab: string) => void;
   onOpenPresentation: () => void;
@@ -33,12 +36,15 @@ interface OverviewRealismScreenProps {
 
 export const OverviewRealismScreen: React.FC<OverviewRealismScreenProps> = ({
   project,
+  classConfig = DEFAULT_CLASS_CONFIG,
   onUpdateProjectMeta,
   onNavigate,
   onOpenPresentation,
 }) => {
-  const summary = useMemo(() => calculateBudgetSummary(project), [project]);
-  const realism = useMemo(() => evaluateRealism(project), [project]);
+  const summary = useMemo(() => calculateBudgetSummary(project, classConfig), [project, classConfig]);
+  const realism = useMemo(() => evaluateRealism(project, classConfig), [project, classConfig]);
+  const totalDays = classConfig.totalDays;
+  const totalNights = Math.max(0, totalDays - 1);
   const geo: GeoProfile = { ...EMPTY_GEO_PROFILE, ...(project.geoProfile || {}) };
 
   const updateGeo = (field: keyof GeoProfile, value: string) => {
@@ -102,11 +108,15 @@ export const OverviewRealismScreen: React.FC<OverviewRealismScreenProps> = ({
               {project.partnerName ? ` · Team mit ${project.partnerName}` : ''}
             </div>
             <h2 className="text-xl sm:text-2xl font-bold text-hbs-slate-dark font-outfit">
-              {project.tripTitle.trim() || 'Eure 3-Wochen-Reiseplanung (Noch ohne Titel)'}
+              {project.tripTitle.trim() || `Eure Reiseplanung (Noch ohne Titel)`}
             </h2>
             <p className="text-xs sm:text-sm text-hbs-slate-muted">
-              Vorgabe: <strong>15.000 €</strong> Maximalbudget · <strong>4 Personen</strong> ·{' '}
-              <strong>3 Wochen (21 Tage / 20 Nächte)</strong>. Alle Entscheidungen trefft ihr selbst!
+              Vorgabe: <strong>{formatEur(classConfig.maxBudgetEur)}</strong> Maximalbudget ·{' '}
+              <strong>{classConfig.personCount} Personen</strong> ·{' '}
+              <strong>
+                {formatDurationLabel(totalDays)} / {totalNights} Nächte
+              </strong>
+              . Alle Entscheidungen trefft ihr selbst!
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -135,7 +145,7 @@ export const OverviewRealismScreen: React.FC<OverviewRealismScreenProps> = ({
               {formatEur(summary.totalSpent)}
             </div>
             <div className="text-xs text-hbs-slate-muted mt-1">
-              von {formatEur(TRIP_CONSTRAINTS.MAX_BUDGET_EUR)} ({formatEur(summary.remaining)} frei)
+              von {formatEur(classConfig.maxBudgetEur)} ({formatEur(summary.remaining)} frei)
             </div>
           </div>
 
@@ -158,7 +168,7 @@ export const OverviewRealismScreen: React.FC<OverviewRealismScreenProps> = ({
               Tagesplan-Fortschritt
             </div>
             <div className="font-outfit font-extralight text-3xl sm:text-4xl tabular-nums text-hbs-teal-deep mt-1">
-              {plannedDays} / 21
+              {plannedDays} / {totalDays}
             </div>
             <div className="text-xs text-hbs-slate-muted mt-1">
               Tage mit Unterkunft oder Programm
@@ -244,7 +254,7 @@ export const OverviewRealismScreen: React.FC<OverviewRealismScreenProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-hbs-slate-dark mb-1">
-                    Wer reist mit? (4 Personen)
+                    Wer reist mit? ({classConfig.personCount} Personen)
                   </label>
                   <input
                     type="text"
@@ -264,7 +274,7 @@ export const OverviewRealismScreen: React.FC<OverviewRealismScreenProps> = ({
                   rows={3}
                   value={project.motivation}
                   onChange={(e) => onUpdateProjectMeta({ motivation: e.target.value })}
-                  placeholder="Erklärt in 3–4 Sätzen, warum ihr dieses Ziel gewählt habt, welche Verkehrsmittel sinnvoll sind und wie ihr mit den 15.000 € auskommt…"
+                  placeholder={`Erklärt in 3–4 Sätzen, warum ihr dieses Ziel gewählt habt, welche Verkehrsmittel sinnvoll sind und wie ihr mit den ${formatEur(classConfig.maxBudgetEur)} auskommt…`}
                   className="w-full p-3 rounded-xl border border-hbs-slate-border bg-white text-sm"
                 />
               </div>
@@ -279,7 +289,7 @@ export const OverviewRealismScreen: React.FC<OverviewRealismScreenProps> = ({
                 <span>2. Recherchieren</span>
               </KitButton>
               <KitButton variant="teal" size="sm" onClick={() => onNavigate('planner')}>
-                <span>3. 21-Tage-Plan</span>
+                <span>3. {totalDays}-Tage-Plan</span>
               </KitButton>
             </div>
           </div>

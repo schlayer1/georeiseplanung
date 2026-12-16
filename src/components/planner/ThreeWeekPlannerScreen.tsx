@@ -9,41 +9,73 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { DAY_TYPE_OPTIONS, DayActivity, DayType, TripDay, TripStop } from '../../types/trip';
+import {
+  ClassTripConfig,
+  DAY_TYPE_OPTIONS,
+  DayActivity,
+  DayType,
+  DEFAULT_CLASS_CONFIG,
+  formatDurationLabel,
+  TripDay,
+  TripStop,
+} from '../../types/trip';
 import { KitButton, SegmentedControl, StatusPill } from '../ui/Primitives';
 
 interface ThreeWeekPlannerScreenProps {
   days: TripDay[];
   stops: TripStop[];
+  classConfig?: ClassTripConfig;
   onUpdateDay: (dayNumber: number, patch: Partial<TripDay>) => void;
   onAddActivity: (dayNumber: number, activity: Omit<DayActivity, 'id'>) => void;
   onRemoveActivity: (dayNumber: number, activityId: string) => void;
   onCopyAccommodationForward: (fromDay: number, countDays: number) => void;
 }
 
-type WeekFilter = 'w1' | 'w2' | 'w3' | 'all';
-
 export const ThreeWeekPlannerScreen: React.FC<ThreeWeekPlannerScreenProps> = ({
   days,
   stops,
+  classConfig = DEFAULT_CLASS_CONFIG,
   onUpdateDay,
   onAddActivity,
   onRemoveActivity,
   onCopyAccommodationForward,
 }) => {
-  const [week, setWeek] = useState<WeekFilter>('w1');
+  const totalDays = classConfig.totalDays;
+  const totalNights = Math.max(0, totalDays - 1);
+  const weekCount = Math.max(1, Math.ceil(totalDays / 7));
+
+  const [week, setWeek] = useState<string>(totalDays <= 7 ? 'all' : 'w1');
   const [activeAddDay, setActiveAddDay] = useState<number | null>(null);
   const [actTitle, setActTitle] = useState('');
   const [actTime, setActTime] = useState<DayActivity['timeOfDay']>('Vormittag');
   const [actNotes, setActNotes] = useState('');
   const [actCost, setActCost] = useState('');
 
+  const weekOptions = useMemo(() => {
+    if (weekCount <= 1) {
+      return [{ id: 'all', label: `Alle ${totalDays} Tage` }];
+    }
+    const opts = Array.from({ length: weekCount }, (_, idx) => {
+      const start = idx * 7 + 1;
+      const end = Math.min(totalDays, (idx + 1) * 7);
+      return {
+        id: `w${idx + 1}`,
+        label: `Woche ${idx + 1} (${start}–${end})`,
+      };
+    });
+    opts.push({ id: 'all', label: `Alle ${totalDays}` });
+    return opts;
+  }, [weekCount, totalDays]);
+
+  const activeWeekId = weekOptions.some((o) => o.id === week) ? week : weekOptions[0].id;
+
   const visibleDays = useMemo(() => {
-    if (week === 'w1') return days.slice(0, 7);
-    if (week === 'w2') return days.slice(7, 14);
-    if (week === 'w3') return days.slice(14, 21);
-    return days;
-  }, [days, week]);
+    if (activeWeekId === 'all') return days;
+    const match = /^w(\d+)$/.exec(activeWeekId);
+    if (!match) return days;
+    const wIdx = Number(match[1]) - 1;
+    return days.slice(wIdx * 7, (wIdx + 1) * 7);
+  }, [days, activeWeekId]);
 
   const plannedDaysCount = useMemo(
     () => days.filter((d) => d.activities.length > 0 || d.transportNote.trim()).length,
@@ -78,31 +110,35 @@ export const ThreeWeekPlannerScreen: React.FC<ThreeWeekPlannerScreenProps> = ({
           <div className="flex items-center gap-2">
             <Calendar className="w-5 h-5 text-hbs-blue" />
             <h2 className="text-base sm:text-lg font-bold text-hbs-slate-dark">
-              3-Wochen-Reiseplan (Tag 1 bis Tag 21)
+              Reiseplan: {formatDurationLabel(totalDays)} (Tag 1 bis Tag {totalDays})
             </h2>
           </div>
           <p className="text-xs text-hbs-slate-muted mt-0.5">
-            Plane für jeden Tag Station, Verkehrsmittel, Unterkunft und Unternehmungen für eure 4er-Gruppe.
+            Plane für jeden Tag Station, Verkehrsmittel, Unterkunft und Unternehmungen für eure{' '}
+            {classConfig.personCount}er-Gruppe.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <StatusPill
-            tone={plannedDaysCount >= 18 ? 'healthy' : plannedDaysCount >= 7 ? 'running' : 'attention'}
-            label={`${plannedDaysCount}/21 Tage gefüllt`}
+            tone={
+              plannedDaysCount >= Math.max(1, Math.round(totalDays * 0.85))
+                ? 'healthy'
+                : plannedDaysCount >= Math.max(1, Math.round(totalDays * 0.3))
+                ? 'running'
+                : 'attention'
+            }
+            label={`${plannedDaysCount}/${totalDays} Tage gefüllt`}
           />
-          <SegmentedControl
-            layoutGroupId="planner-week-tabs"
-            ariaLabel="Reisewoche wählen"
-            value={week}
-            onChange={setWeek}
-            options={[
-              { id: 'w1', label: 'Woche 1 (1–7)' },
-              { id: 'w2', label: 'Woche 2 (8–14)' },
-              { id: 'w3', label: 'Woche 3 (15–21)' },
-              { id: 'all', label: 'Alle 21' },
-            ]}
-          />
+          {weekOptions.length > 1 && (
+            <SegmentedControl
+              layoutGroupId="planner-week-tabs"
+              ariaLabel="Reisewoche wählen"
+              value={activeWeekId}
+              onChange={setWeek}
+              options={weekOptions}
+            />
+          )}
         </div>
       </div>
 
@@ -110,7 +146,7 @@ export const ThreeWeekPlannerScreen: React.FC<ThreeWeekPlannerScreenProps> = ({
         {visibleDays.map((day) => {
           const matchedStop = getStopForDay(day);
           const isDepartureDay = day.dayNumber === 1;
-          const isReturnDay = day.dayNumber === 21;
+          const isReturnDay = day.dayNumber === totalDays;
 
           return (
             <div key={day.dayNumber} className="hbs-card p-4 space-y-3 flex flex-col justify-between">
@@ -141,7 +177,9 @@ export const ThreeWeekPlannerScreen: React.FC<ThreeWeekPlannerScreenProps> = ({
                     <select
                       aria-label={`Station für Tag ${day.dayNumber}`}
                       value={day.stopId || matchedStop?.id || ''}
-                      onChange={(e) => onUpdateDay(day.dayNumber, { stopId: e.target.value || undefined })}
+                      onChange={(e) =>
+                        onUpdateDay(day.dayNumber, { stopId: e.target.value || undefined })
+                      }
                       className="max-w-[145px] min-h-[36px] px-2 rounded-xl border border-hbs-slate-border bg-white text-xs font-medium text-hbs-slate-dark"
                     >
                       <option value="">Ort wählen…</option>
@@ -154,7 +192,7 @@ export const ThreeWeekPlannerScreen: React.FC<ThreeWeekPlannerScreenProps> = ({
                   )}
                 </div>
 
-                {/* Tages-Typ-Chips (Strukturhilfe) */}
+                {/* Tages-Typ-Chips */}
                 <div className="flex flex-wrap gap-1">
                   {DAY_TYPE_OPTIONS.map((typeOption: DayType) => {
                     const active = day.dayType === typeOption;
@@ -200,15 +238,17 @@ export const ThreeWeekPlannerScreen: React.FC<ThreeWeekPlannerScreenProps> = ({
                   />
                 </div>
 
-                {/* Unterkunft (für Nächte 1-20) */}
+                {/* Unterkunft */}
                 {!isReturnDay ? (
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-1">
                       <label className="flex items-center gap-1.5 text-[11px] font-semibold text-hbs-slate-muted">
                         <BedDouble className="w-3.5 h-3.5 text-hbs-teal" />
-                        <span>Unterkunft (Nacht {day.dayNumber}/20)</span>
+                        <span>
+                          Unterkunft (Nacht {day.dayNumber}/{totalNights})
+                        </span>
                       </label>
-                      {day.accommodation.trim() && day.dayNumber < 20 && (
+                      {day.accommodation.trim() && day.dayNumber < totalNights && (
                         <button
                           type="button"
                           onClick={() => onCopyAccommodationForward(day.dayNumber, 6)}

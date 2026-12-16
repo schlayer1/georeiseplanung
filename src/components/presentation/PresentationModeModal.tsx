@@ -21,9 +21,11 @@ import {
 import {
   BUDGET_CATEGORY_META,
   BudgetCategory,
+  ClassTripConfig,
+  DEFAULT_CLASS_CONFIG,
   EMPTY_GEO_PROFILE,
+  formatDurationLabel,
   TRANSPORT_MODE_META,
-  TRIP_CONSTRAINTS,
   TripProject,
 } from '../../types/trip';
 import { KitButton, StatusPill } from '../ui/Primitives';
@@ -32,18 +34,20 @@ interface PresentationModeModalProps {
   isOpen: boolean;
   onClose: () => void;
   project: TripProject;
+  classConfig?: ClassTripConfig;
 }
 
 export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
   isOpen,
   onClose,
   project,
+  classConfig = DEFAULT_CLASS_CONFIG,
 }) => {
   const [slide, setSlide] = useState(0);
   const totalSlides = 5;
 
-  const summary = useMemo(() => calculateBudgetSummary(project), [project]);
-  const realism = useMemo(() => evaluateRealism(project), [project]);
+  const summary = useMemo(() => calculateBudgetSummary(project, classConfig), [project, classConfig]);
+  const realism = useMemo(() => evaluateRealism(project, classConfig), [project, classConfig]);
   const sortedStops = useMemo(
     () => [...project.stops].sort((a, b) => a.order - b.order),
     [project.stops]
@@ -74,16 +78,20 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
   const slideTitles = [
     '1. Reiseziel & Geografie-Steckbrief',
     '2. Unsere Reiseroute & Verkehrsmittel',
-    '3. Unsere 3 Wochen im Überblick',
-    '4. Unser 15.000 €-Budget',
+    `3. Reiseverlauf (${formatDurationLabel(classConfig.totalDays)})`,
+    `4. Unser ${formatEur(classConfig.maxBudgetEur)}-Budget`,
     '5. Realismus-Check & Begründung',
   ];
 
-  const weeks = [
-    { label: 'Woche 1 (Tag 1–7)', days: project.days.slice(0, 7) },
-    { label: 'Woche 2 (Tag 8–14)', days: project.days.slice(7, 14) },
-    { label: 'Woche 3 (Tag 15–21)', days: project.days.slice(14, 21) },
-  ];
+  const weekCount = Math.max(1, Math.ceil(classConfig.totalDays / 7));
+  const weeks = Array.from({ length: weekCount }, (_, idx) => {
+    const start = idx * 7 + 1;
+    const end = Math.min(classConfig.totalDays, (idx + 1) * 7);
+    return {
+      label: `Woche ${idx + 1} (Tag ${start}–${end})`,
+      days: project.days.slice(idx * 7, (idx + 1) * 7),
+    };
+  });
 
   return (
     <div
@@ -126,10 +134,13 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             <div className="space-y-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-hbs-blue-soft text-hbs-blue-dark text-xs font-bold">
                 <Presentation className="w-3.5 h-3.5" />
-                <span>Geografie-Projekt · 4 Personen · 3 Wochen · 15.000 €</span>
+                <span>
+                  Geografie-Projekt · {classConfig.personCount} Personen ·{' '}
+                  {formatDurationLabel(classConfig.totalDays)} · {formatEur(classConfig.maxBudgetEur)}
+                </span>
               </span>
               <h2 className="text-3xl sm:text-5xl font-bold text-hbs-slate-dark font-outfit">
-                {project.tripTitle.trim() || 'Unsere 3-Wochen-Reise'}
+                {project.tripTitle.trim() || 'Unsere geplante Reise'}
               </h2>
               <p className="text-base sm:text-lg text-hbs-slate-muted">
                 Start ab <strong>{project.startOrigin}</strong> · Reisezeit:{' '}
@@ -245,7 +256,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             <div className="flex items-center gap-2">
               <CalendarDays className="w-6 h-6 text-hbs-teal" />
               <h2 className="text-2xl sm:text-3xl font-bold text-hbs-slate-dark font-outfit">
-                Unsere 3 Wochen im Überblick
+                Unser Reiseverlauf ({formatDurationLabel(classConfig.totalDays)})
               </h2>
             </div>
 
@@ -285,7 +296,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
             <div className="flex items-center gap-2">
               <Wallet className="w-6 h-6 text-hbs-blue" />
               <h2 className="text-2xl sm:text-3xl font-bold text-hbs-slate-dark font-outfit">
-                Unser Kassenbuch (Maximal 15.000 €)
+                Unser Kassenbuch (Maximal {formatEur(classConfig.maxBudgetEur)})
               </h2>
             </div>
 
@@ -307,13 +318,17 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                 </div>
               </div>
               <div className="hbs-subcard p-4">
-                <div className="text-xs text-hbs-slate-muted">Pro Person (÷ 4)</div>
+                <div className="text-xs text-hbs-slate-muted">
+                  Pro Person (÷ {classConfig.personCount})
+                </div>
                 <div className="text-2xl sm:text-3xl font-bold text-hbs-blue-dark font-outfit mt-1">
                   {formatEur(summary.perPerson)}
                 </div>
               </div>
               <div className="hbs-subcard p-4">
-                <div className="text-xs text-hbs-slate-muted">Pro Tag (÷ 21)</div>
+                <div className="text-xs text-hbs-slate-muted">
+                  Pro Tag (÷ {classConfig.totalDays})
+                </div>
                 <div className="text-2xl sm:text-3xl font-bold text-hbs-slate-dark font-outfit mt-1">
                   {formatEur(summary.perDay)}
                 </div>
@@ -326,7 +341,7 @@ export const PresentationModeModal: React.FC<PresentationModeModalProps> = ({
                 if (value <= 0) return null;
                 const widthPct = Math.min(
                   100,
-                  (value / Math.max(TRIP_CONSTRAINTS.MAX_BUDGET_EUR, summary.totalSpent)) * 100
+                  (value / Math.max(classConfig.maxBudgetEur, summary.totalSpent)) * 100
                 );
                 return (
                   <div

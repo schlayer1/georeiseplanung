@@ -6,6 +6,27 @@ export const TRIP_CONSTRAINTS = {
   TOTAL_WEEKS: 3,
 } as const;
 
+export interface ClassTripConfig {
+  maxBudgetEur: number;
+  totalDays: number;
+  personCount: number;
+  updatedAt?: string;
+}
+
+export const DEFAULT_CLASS_CONFIG: ClassTripConfig = {
+  maxBudgetEur: TRIP_CONSTRAINTS.MAX_BUDGET_EUR,
+  totalDays: TRIP_CONSTRAINTS.TOTAL_DAYS,
+  personCount: TRIP_CONSTRAINTS.PERSON_COUNT,
+};
+
+export function formatDurationLabel(totalDays: number): string {
+  if (totalDays % 7 === 0) {
+    const weeks = totalDays / 7;
+    return `${weeks} ${weeks === 1 ? 'Woche' : 'Wochen'} (${totalDays} Tage)`;
+  }
+  return `${totalDays} Tage`;
+}
+
 export type TransportMode = 'plane' | 'train' | 'car_bus' | 'ferry' | 'bike_walk' | 'start';
 
 export type BudgetCategory =

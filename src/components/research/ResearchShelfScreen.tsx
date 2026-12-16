@@ -24,6 +24,7 @@ import { KitButton, StatusPill } from '../ui/Primitives';
 
 interface ResearchShelfScreenProps {
   cards: ResearchCard[];
+  totalDays?: number;
   onAddCard: (card: Omit<ResearchCard, 'id' | 'addedToBudget' | 'createdAt'>) => void;
   onDeleteCard: (id: string) => void;
   onPromoteToBudget: (card: ResearchCard) => void;
@@ -34,6 +35,7 @@ type ShelfFilter = 'all' | BudgetCategory | 'destination';
 
 export const ResearchShelfScreen: React.FC<ResearchShelfScreenProps> = ({
   cards,
+  totalDays = 21,
   onAddCard,
   onDeleteCard,
   onPromoteToBudget,
@@ -261,7 +263,7 @@ export const ResearchShelfScreen: React.FC<ResearchShelfScreenProps> = ({
                   className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-xs font-medium"
                 >
                   <option value="">Kein bestimmter Tag</option>
-                  {Array.from({ length: 21 }, (_, idx) => (
+                  {Array.from({ length: totalDays }, (_, idx) => (
                     <option key={idx + 1} value={String(idx + 1)}>
                       Tag {idx + 1} (Woche {Math.floor(idx / 7) + 1})
                     </option>
@@ -417,7 +419,7 @@ export const ResearchShelfScreen: React.FC<ResearchShelfScreenProps> = ({
                               }
                               className="min-h-[34px] px-2 rounded-lg border border-hbs-slate-border bg-white text-xs font-mono"
                             >
-                              {Array.from({ length: 21 }, (_, idx) => (
+                              {Array.from({ length: totalDays }, (_, idx) => (
                                 <option key={idx + 1} value={idx + 1}>
                                   Tag {idx + 1}
                                 </option>

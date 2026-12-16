@@ -14,17 +14,22 @@ import {
 import {
   createBlankProject,
   loadAllStoredProjects,
+  loadCachedClassConfig,
   saveAllStoredProjects,
+  saveCachedClassConfig,
   saveProject,
 } from './projectStorage';
 import { generateStudentCode } from './studentAuth';
 import {
+  ClassTripConfig,
+  DEFAULT_CLASS_CONFIG,
   EMPTY_GEO_PROFILE,
-  TRIP_CONSTRAINTS,
   TripProject,
 } from '../types/trip';
 
 export const TRIPS_COLLECTION = 'georeiseplanung_trips';
+export const SETTINGS_COLLECTION = 'georeiseplanung_settings';
+export const CLASS_CONFIG_DOC_ID = 'classConfig';
 
 function stripUndefinedDeep<T>(value: T): T {
   if (Array.isArray(value)) {
@@ -44,13 +49,14 @@ function stripUndefinedDeep<T>(value: T): T {
 
 function normalizeRemoteTrip(raw: Record<string, unknown>, fallbackCode: string): TripProject {
   const code = String(raw.studentCode || fallbackCode).trim().toUpperCase();
+  const rawDays = Array.isArray(raw.days) ? raw.days : [];
   const base = createBlankProject({
     studentCode: code,
     studentName: String(raw.studentName || code),
     className: String(raw.className || '6a'),
+    totalDays: rawDays.length || DEFAULT_CLASS_CONFIG.totalDays,
   });
 
-  const rawDays = Array.isArray(raw.days) ? raw.days : [];
   const rawGeo =
     raw.geoProfile && typeof raw.geoProfile === 'object'
       ? (raw.geoProfile as Partial<TripProject['geoProfile']>)
@@ -60,10 +66,7 @@ function normalizeRemoteTrip(raw: Record<string, unknown>, fallbackCode: string)
     ...(raw as Partial<TripProject>),
     studentCode: code,
     geoProfile: { ...EMPTY_GEO_PROFILE, ...rawGeo },
-    days:
-      rawDays.length === TRIP_CONSTRAINTS.TOTAL_DAYS
-        ? (rawDays as TripProject['days'])
-        : base.days,
+    days: rawDays.length > 0 ? (rawDays as TripProject['days']) : base.days,
     stops: Array.isArray(raw.stops) ? (raw.stops as TripProject['stops']) : [],
     budgetItems: Array.isArray(raw.budgetItems)
       ? (raw.budgetItems as TripProject['budgetItems'])
@@ -74,11 +77,63 @@ function normalizeRemoteTrip(raw: Record<string, unknown>, fallbackCode: string)
   };
 }
 
-/**
- * Prüft in Firestore und lokal, ob das 2+2-Kürzel bereits vergeben ist,
- * und hängt bei Bedarf eine Ziffer an (z. B. LUMU -> LUMU2), damit jedes
- * Schüler-Kürzel eindeutig bleibt.
- */
+export async function fetchClassConfigFromCloud(): Promise<{
+  config: ClassTripConfig;
+  cloudAvailable: boolean;
+}> {
+  const cached = loadCachedClassConfig();
+  if (!isFirebaseConfigured || !firestoreDb) {
+    return { config: cached, cloudAvailable: false };
+  }
+
+  try {
+    const user = await ensureFirebaseAuth();
+    if (!user) return { config: cached, cloudAvailable: false };
+
+    const snap = await getDoc(doc(firestoreDb, SETTINGS_COLLECTION, CLASS_CONFIG_DOC_ID));
+    if (snap.exists()) {
+      const data = snap.data() as Partial<ClassTripConfig>;
+      const normalized = saveCachedClassConfig({
+        maxBudgetEur: Number(data.maxBudgetEur) || DEFAULT_CLASS_CONFIG.maxBudgetEur,
+        totalDays: Number(data.totalDays) || DEFAULT_CLASS_CONFIG.totalDays,
+        personCount: Number(data.personCount) || DEFAULT_CLASS_CONFIG.personCount,
+        updatedAt: data.updatedAt,
+      });
+      return { config: normalized, cloudAvailable: true };
+    }
+    return { config: cached, cloudAvailable: true };
+  } catch {
+    return { config: cached, cloudAvailable: false };
+  }
+}
+
+export async function saveClassConfigToCloud(
+  config: ClassTripConfig
+): Promise<{ saved: ClassTripConfig; cloudOk: boolean }> {
+  const saved = saveCachedClassConfig({
+    ...config,
+    updatedAt: new Date().toISOString(),
+  });
+
+  if (!isFirebaseConfigured || !firestoreDb) {
+    return { saved, cloudOk: false };
+  }
+
+  try {
+    const user = await ensureFirebaseAuth();
+    if (!user) return { saved, cloudOk: false };
+    await setDoc(doc(firestoreDb, SETTINGS_COLLECTION, CLASS_CONFIG_DOC_ID), {
+      maxBudgetEur: saved.maxBudgetEur,
+      totalDays: saved.totalDays,
+      personCount: saved.personCount,
+      updatedAt: saved.updatedAt,
+    });
+    return { saved, cloudOk: true };
+  } catch {
+    return { saved, cloudOk: false };
+  }
+}
+
 export async function resolveUniqueNewStudentCode(fullName: string): Promise<{
   code: string;
   wasCollisionAdjusted: boolean;
@@ -116,10 +171,6 @@ export async function resolveUniqueNewStudentCode(fullName: string): Promise<{
   };
 }
 
-/**
- * Lädt ein bestehendes Reiseprojekt anhand des Kürzels aus Firestore (und aktualisiert den lokalen Cache).
- * Gibt null zurück, wenn das Kürzel nicht existiert.
- */
 export async function fetchTripByCodeFromCloud(
   studentCode: string
 ): Promise<{ project: TripProject | null; cloudAvailable: boolean }> {
@@ -143,7 +194,6 @@ export async function fetchTripByCodeFromCloud(
       return { project: normalized, cloudAvailable: true };
     }
 
-    // Falls lokal ein Stand existiert, aber noch nicht in der Cloud liegt, diesen hochladen
     if (localAll[cleanCode]) {
       await saveTripToCloud(localAll[cleanCode]);
       return { project: localAll[cleanCode], cloudAvailable: true };

@@ -16,29 +16,36 @@ import {
   BUDGET_CATEGORY_META,
   BudgetCategory,
   BudgetItem,
-  TRIP_CONSTRAINTS,
+  ClassTripConfig,
+  DEFAULT_CLASS_CONFIG,
+  formatDurationLabel,
   TripProject,
 } from '../../types/trip';
 import { KitButton, SegmentedControl, StatusPill } from '../ui/Primitives';
 
 interface BudgetLedgerScreenProps {
   project: TripProject;
+  classConfig?: ClassTripConfig;
   onAddBudgetItem: (item: Omit<BudgetItem, 'id' | 'createdAt'>) => void;
   onDeleteBudgetItem: (id: string) => void;
 }
 
 export const BudgetLedgerScreen: React.FC<BudgetLedgerScreenProps> = ({
   project,
+  classConfig = DEFAULT_CLASS_CONFIG,
   onAddBudgetItem,
   onDeleteBudgetItem,
 }) => {
-  const summary = useMemo(() => calculateBudgetSummary(project), [project]);
+  const summary = useMemo(() => calculateBudgetSummary(project, classConfig), [project, classConfig]);
+  const totalDays = classConfig.totalDays;
+  const totalNights = Math.max(1, totalDays - 1);
+  const personCount = classConfig.personCount;
   const [filterCategory, setFilterCategory] = useState<'all' | BudgetCategory>('all');
 
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<BudgetCategory>('travel_main');
   const [unitPrice, setUnitPrice] = useState('');
-  const [quantity, setQuantity] = useState('4');
+  const [quantity, setQuantity] = useState(String(personCount));
   const [quantityUnit, setQuantityUnit] = useState('Personen');
   const [sourceNote, setSourceNote] = useState('');
   const [sourceUrl, setSourceUrl] = useState('');
@@ -47,7 +54,7 @@ export const BudgetLedgerScreen: React.FC<BudgetLedgerScreenProps> = ({
   const [helperOpen, setHelperOpen] = useState(false);
   const [helperMode, setHelperMode] = useState<'split' | 'currency'>('currency');
   const [splitTotal, setSplitTotal] = useState('');
-  const [splitDivisor, setSplitDivisor] = useState('4');
+  const [splitDivisor, setSplitDivisor] = useState(String(personCount));
   const [foreignAmount, setForeignAmount] = useState('');
   const [selectedCurrency, setSelectedCurrency] = useState('SEK');
   const [customRate, setCustomRate] = useState('0.088');
@@ -102,10 +109,10 @@ export const BudgetLedgerScreen: React.FC<BudgetLedgerScreenProps> = ({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <div className="font-mono-geist text-[11px] uppercase tracking-[0.14em] text-hbs-blue font-semibold">
-              Kassenbuch · 4 Personen · 3 Wochen
+              Kassenbuch · {personCount} Personen · {formatDurationLabel(totalDays)}
             </div>
             <h2 className="text-lg sm:text-xl font-bold text-hbs-slate-dark mt-0.5">
-              Eure 15.000 €-Budget-Waage
+              Eure {formatEur(classConfig.maxBudgetEur)}-Budget-Waage
             </h2>
           </div>
           <StatusPill
@@ -147,7 +154,7 @@ export const BudgetLedgerScreen: React.FC<BudgetLedgerScreenProps> = ({
 
           <div className="hbs-subcard p-3 sm:p-3.5 min-w-0">
             <div className="font-mono-geist text-[10px] uppercase tracking-wider text-hbs-slate-muted">
-              Pro Person (÷ 4)
+              Pro Person (÷ {personCount})
             </div>
             <div className="font-outfit font-light text-lg sm:text-2xl xl:text-3xl tabular-nums text-hbs-blue-dark mt-1 truncate">
               {formatEur(summary.perPerson)}
@@ -156,7 +163,7 @@ export const BudgetLedgerScreen: React.FC<BudgetLedgerScreenProps> = ({
 
           <div className="hbs-subcard p-3 sm:p-3.5 min-w-0">
             <div className="font-mono-geist text-[10px] uppercase tracking-wider text-hbs-slate-muted">
-              Pro Tag (÷ 21)
+              Pro Tag (÷ {totalDays})
             </div>
             <div className="font-outfit font-light text-lg sm:text-2xl xl:text-3xl tabular-nums text-hbs-slate-dark mt-1 truncate">
               {formatEur(summary.perDay)}
@@ -167,7 +174,7 @@ export const BudgetLedgerScreen: React.FC<BudgetLedgerScreenProps> = ({
         {/* Gestapelter Budget-Balken */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs font-medium text-hbs-slate-muted">
-            <span>Auslastung des 15.000 €-Budgets</span>
+            <span>Auslastung des {formatEur(classConfig.maxBudgetEur)}-Budgets</span>
             <span className="font-mono-geist tabular-nums font-bold text-hbs-slate-dark">
               {Math.min(999, summary.percentUsed).toFixed(1)} %
             </span>
@@ -178,7 +185,7 @@ export const BudgetLedgerScreen: React.FC<BudgetLedgerScreenProps> = ({
               if (value <= 0) return null;
               const widthPct = Math.min(
                 100,
-                (value / Math.max(TRIP_CONSTRAINTS.MAX_BUDGET_EUR, summary.totalSpent)) * 100
+                (value / Math.max(classConfig.maxBudgetEur, summary.totalSpent)) * 100
               );
               return (
                 <div
@@ -365,13 +372,13 @@ export const BudgetLedgerScreen: React.FC<BudgetLedgerScreenProps> = ({
                   const next = e.target.value as BudgetCategory;
                   setCategory(next);
                   if (next === 'accommodation') {
-                    setQuantity('20');
+                    setQuantity(String(totalNights));
                     setQuantityUnit('Nächte');
                   } else if (next === 'food') {
-                    setQuantity('84');
-                    setQuantityUnit('Personen-Tage (4×21)');
+                    setQuantity(String(personCount * totalDays));
+                    setQuantityUnit(`Personen-Tage (${personCount}×${totalDays})`);
                   } else if (next === 'travel_main' || next === 'activities') {
-                    setQuantity('4');
+                    setQuantity(String(personCount));
                     setQuantityUnit('Personen');
                   } else {
                     setQuantity('1');

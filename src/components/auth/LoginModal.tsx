@@ -21,7 +21,13 @@ import {
   generateStudentCode,
   verifyTeacherPasscode,
 } from '../../lib/studentAuth';
-import { TripProject } from '../../types/trip';
+import { formatEur } from '../../lib/realism';
+import {
+  ClassTripConfig,
+  DEFAULT_CLASS_CONFIG,
+  formatDurationLabel,
+  TripProject,
+} from '../../types/trip';
 import { KitButton, SegmentedControl } from '../ui/Primitives';
 
 type LoginTab = 'existing' | 'new' | 'teacher';
@@ -31,6 +37,7 @@ interface LoginModalProps {
   onLoginTeacher: () => void;
   onImportProject: (project: TripProject) => void;
   onShowWelcome: () => void;
+  classConfig?: ClassTripConfig;
 }
 
 export const LoginModal: React.FC<LoginModalProps> = ({
@@ -38,6 +45,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   onLoginTeacher,
   onImportProject,
   onShowWelcome,
+  classConfig = DEFAULT_CLASS_CONFIG,
 }) => {
   const [tab, setTab] = useState<LoginTab>('existing');
   const [existingCode, setExistingCode] = useState('');
@@ -94,6 +102,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         studentName: fullName.trim(),
         partnerName: partnerName.trim(),
         className: className.trim() || '6a',
+        totalDays: classConfig.totalDays,
       });
       fresh.createdAt = nowIso;
       fresh.updatedAt = nowIso;
@@ -157,7 +166,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 Weltentdecker 6 · Anmeldung
               </h1>
               <p className="text-xs sm:text-sm text-hbs-slate-muted mt-1">
-                15.000 € · 4 Personen · 3 Wochen – melde dich mit deinem Kürzel an.
+                {formatEur(classConfig.maxBudgetEur)} · {classConfig.personCount} Personen ·{' '}
+                {formatDurationLabel(classConfig.totalDays)} – melde dich mit deinem Kürzel an.
               </p>
             </div>
           </div>

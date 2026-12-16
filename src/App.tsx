@@ -37,7 +37,9 @@ import { WelcomeScreen } from './components/welcome/WelcomeScreen';
 import {
   deleteTripFromCloud,
   fetchAllTripsForTeacher,
+  fetchClassConfigFromCloud,
   fetchTripByCodeFromCloud,
+  saveClassConfigToCloud,
   saveTripToCloud,
 } from './lib/cloudSync';
 import { isFirebaseConfigured } from './lib/firebase';
@@ -45,6 +47,8 @@ import {
   exportProjectAsJsonFile,
   getOrCreateProjectForStudent,
   loadAllStoredProjects,
+  loadCachedClassConfig,
+  resizeDaysForDuration,
   saveAllStoredProjects,
   saveProject,
 } from './lib/projectStorage';
@@ -62,7 +66,9 @@ import {
 } from './lib/studentAuth';
 import {
   BudgetItem,
+  ClassTripConfig,
   DayActivity,
+  formatDurationLabel,
   ResearchCard,
   TripDay,
   TripProject,
@@ -74,6 +80,7 @@ type SyncState = 'idle' | 'saving' | 'synced' | 'offline';
 
 export function App() {
   const [auth, setAuth] = useState<AuthSession>(() => loadAuthSession());
+  const [classConfig, setClassConfig] = useState<ClassTripConfig>(() => loadCachedClassConfig());
   const [showWelcomeBeforeLogin, setShowWelcomeBeforeLogin] = useState<boolean>(true);
   const [helpModalOpen, setHelpModalOpen] = useState(false);
   const [presentationOpen, setPresentationOpen] = useState(false);
@@ -81,11 +88,13 @@ export function App() {
   const [activeScreen, setActiveScreen] = useState<StudentScreen>('overview');
   const [project, setProject] = useState<TripProject | null>(() => {
     const initial = loadAuthSession();
+    const cfg = loadCachedClassConfig();
     if (initial.role === 'student' && initial.studentCode) {
       return getOrCreateProjectForStudent({
         studentCode: initial.studentCode,
         studentName: initial.studentName,
         className: initial.className,
+        totalDays: cfg.totalDays,
       });
     }
     return null;
@@ -113,12 +122,31 @@ export function App() {
     }, 3400);
   };
 
+  // Klassen-Vorgaben (Budget & Reisedauer) immer frisch aus Firestore laden
+  useEffect(() => {
+    fetchClassConfigFromCloud().then(({ config }) => {
+      setClassConfig(config);
+      setProject((prev) =>
+        prev
+          ? {
+              ...prev,
+              days: resizeDaysForDuration(prev.days, config.totalDays),
+            }
+          : prev
+      );
+    });
+  }, []);
+
   useEffect(() => {
     if (auth.role === 'student' && auth.studentCode) {
       fetchTripByCodeFromCloud(auth.studentCode).then(({ project: remote, cloudAvailable }) => {
         if (remote) {
-          setProject(remote);
-          setAllProjectsMap((prev) => ({ ...prev, [remote.studentCode]: remote }));
+          const synced = {
+            ...remote,
+            days: resizeDaysForDuration(remote.days, classConfig.totalDays),
+          };
+          setProject(synced);
+          setAllProjectsMap((prev) => ({ ...prev, [synced.studentCode]: synced }));
         }
         setSyncState(cloudAvailable ? 'synced' : 'offline');
       });
@@ -131,7 +159,7 @@ export function App() {
         })
         .finally(() => setTeacherLoading(false));
     }
-  }, [auth.role, auth.studentCode]);
+  }, [auth.role, auth.studentCode, classConfig.totalDays]);
 
   const commitProject = (next: TripProject) => {
     const saved = saveProject(next);
@@ -149,7 +177,11 @@ export function App() {
   };
 
   const handleLoginStudent = (loadedProject: TripProject, infoNote?: string) => {
-    const savedLocal = saveProject(loadedProject);
+    const resized: TripProject = {
+      ...loadedProject,
+      days: resizeDaysForDuration(loadedProject.days, classConfig.totalDays),
+    };
+    const savedLocal = saveProject(resized);
     const session = saveStudentSession(
       savedLocal.studentCode,
       savedLocal.studentName,
@@ -188,17 +220,26 @@ export function App() {
   };
 
   const summary = useMemo(
-    () => (project ? calculateBudgetSummary(project) : null),
-    [project]
+    () => (project ? calculateBudgetSummary(project, classConfig) : null),
+    [project, classConfig]
   );
-  const realism = useMemo(() => (project ? evaluateRealism(project) : null), [project]);
+  const realism = useMemo(
+    () => (project ? evaluateRealism(project, classConfig) : null),
+    [project, classConfig]
+  );
 
   if (!auth.role) {
     if (showWelcomeBeforeLogin) {
-      return <WelcomeScreen onStart={() => setShowWelcomeBeforeLogin(false)} />;
+      return (
+        <WelcomeScreen
+          classConfig={classConfig}
+          onStart={() => setShowWelcomeBeforeLogin(false)}
+        />
+      );
     }
     return (
       <LoginModal
+        classConfig={classConfig}
         onLoginStudent={handleLoginStudent}
         onLoginTeacher={handleLoginTeacher}
         onImportProject={handleImportOnLogin}
@@ -241,9 +282,9 @@ export function App() {
           pageTitle={
             inspectedProject
               ? `Reise-Dossier: ${inspectedProject.studentName} (${inspectedProject.studentCode})`
-              : 'Klassen-Übersicht & Kürzel'
+              : 'Klassen-Übersicht, Vorgaben & Kürzel'
           }
-          pageSubtitle="Schüler-Reisepläne live aus der Cloud sichten, Feedback geben und PDF-Dossiers drucken."
+          pageSubtitle="Budget & Reisedauer festlegen, Schüler-Reisepläne sichten und Feedback geben."
           activeId={inspectedProject ? 'teacher-inspect' : 'teacher-list'}
           onNavigate={(id) => {
             if (id === 'teacher-list') setInspectedProject(null);
@@ -260,8 +301,12 @@ export function App() {
                 disabled={teacherLoading}
                 onClick={async () => {
                   setTeacherLoading(true);
-                  const { projects, cloudAvailable } = await fetchAllTripsForTeacher();
+                  const [{ projects, cloudAvailable }, { config }] = await Promise.all([
+                    fetchAllTripsForTeacher(),
+                    fetchClassConfigFromCloud(),
+                  ]);
                   setAllProjectsMap(projects);
+                  setClassConfig(config);
                   setSyncState(cloudAvailable ? 'synced' : 'offline');
                   setTeacherLoading(false);
                   pushToast(
@@ -293,12 +338,24 @@ export function App() {
           {inspectedProject ? (
             <PrintDossierScreen
               project={inspectedProject}
+              classConfig={classConfig}
               onNotify={pushToast}
               onOpenPresentation={() => setPresentationOpen(true)}
             />
           ) : (
             <TeacherDashboardScreen
               projects={projectList}
+              classConfig={classConfig}
+              onSaveClassConfig={async (nextCfg) => {
+                const { saved, cloudOk } = await saveClassConfigToCloud(nextCfg);
+                setClassConfig(saved);
+                pushToast(
+                  cloudOk
+                    ? `Vorgaben gespeichert: ${formatEur(saved.maxBudgetEur)} · ${saved.totalDays} Tage`
+                    : `Vorgaben lokal gespeichert (${formatEur(saved.maxBudgetEur)})`,
+                  cloudOk ? 'teal' : 'amber'
+                );
+              }}
               onImportProjects={async (loaded) => {
                 const merged = { ...allProjectsMap };
                 for (const item of loaded) {
@@ -331,7 +388,9 @@ export function App() {
                 setInspectedProject((prev) => (prev?.studentCode === code ? saved : prev));
                 const cloudOk = await saveTripToCloud(saved);
                 pushToast(
-                  cloudOk ? `Feedback für ${code} gespeichert` : `Feedback lokal für ${code} gespeichert`,
+                  cloudOk
+                    ? `Feedback für ${code} gespeichert`
+                    : `Feedback lokal für ${code} gespeichert`,
                   cloudOk ? 'teal' : 'amber'
                 );
               }}
@@ -344,6 +403,7 @@ export function App() {
             isOpen={presentationOpen}
             onClose={() => setPresentationOpen(false)}
             project={inspectedProject}
+            classConfig={classConfig}
           />
         )}
       </>
@@ -353,6 +413,7 @@ export function App() {
   // STUDENT MODE
   if (!project || !summary || !realism) return null;
 
+  const totalDays = classConfig.totalDays;
   const plannedDaysCount = project.days.filter(
     (d) => d.activities.length > 0 || d.accommodation.trim()
   ).length;
@@ -382,7 +443,7 @@ export function App() {
     },
     {
       id: 'planner',
-      label: '3-Wochen-Plan',
+      label: 'Tagesplan',
       icon: <CalendarDays className="w-5 h-5" />,
       count: plannedDaysCount,
     },
@@ -410,8 +471,8 @@ export function App() {
     {
       id: 'st-days',
       label: 'Tage geplant',
-      value: `${plannedDaysCount}/21`,
-      tone: plannedDaysCount >= 18 ? 'teal' : 'blue',
+      value: `${plannedDaysCount}/${totalDays}`,
+      tone: plannedDaysCount >= Math.max(1, Math.round(totalDays * 0.85)) ? 'teal' : 'blue',
       onClick: () => setActiveScreen('planner'),
     },
     {
@@ -450,7 +511,7 @@ export function App() {
   const screenTitles: Record<StudentScreen, { title: string; subtitle: string }> = {
     overview: {
       title: 'Projekt-Cockpit & Realismus-Check',
-      subtitle: '15.000 € · 4 Personen · 3 Wochen – Plane selbstständig und prüfe deine Logik.',
+      subtitle: `${formatEur(classConfig.maxBudgetEur)} · ${classConfig.personCount} Personen · ${formatDurationLabel(totalDays)} – Plane selbstständig und prüfe deine Logik.`,
     },
     map: {
       title: 'Interaktive Weltkarte & Verkehrsmittel',
@@ -461,11 +522,11 @@ export function App() {
       subtitle: 'Recherchiere reale Preise in geprüften Quellen und sammle deine Fundstücke.',
     },
     planner: {
-      title: '21-Tage-Reiseplaner (3 Wochen)',
+      title: `Reiseplaner (${formatDurationLabel(totalDays)})`,
       subtitle: 'Plane Stationen, Schlafplätze, Wege und Unternehmungen für jeden Tag.',
     },
     budget: {
-      title: 'Kassenbuch & 15.000 €-Budget-Waage',
+      title: `Kassenbuch & ${formatEur(classConfig.maxBudgetEur)}-Budget-Waage`,
       subtitle: 'Berechne jeden Kostenpunkt transparent mit Einzelpreis × Anzahl.',
     },
     dossier: {
@@ -524,20 +585,12 @@ export function App() {
               </span>
             </span>
 
-            <KitButton
-              variant="action"
-              size="sm"
-              onClick={() => setPresentationOpen(true)}
-            >
+            <KitButton variant="action" size="sm" onClick={() => setPresentationOpen(true)}>
               <Presentation className="w-4 h-4" />
               <span>Präsentation</span>
             </KitButton>
 
-            <KitButton
-              variant="secondary"
-              size="sm"
-              onClick={() => setHelpModalOpen(true)}
-            >
+            <KitButton variant="secondary" size="sm" onClick={() => setHelpModalOpen(true)}>
               <HelpCircle className="w-4 h-4" />
               <span>So funktioniert’s</span>
             </KitButton>
@@ -564,6 +617,7 @@ export function App() {
         {activeScreen === 'overview' && (
           <OverviewRealismScreen
             project={project}
+            classConfig={classConfig}
             onUpdateProjectMeta={(patch) => commitProject({ ...project, ...patch })}
             onNavigate={(tab) => setActiveScreen(tab as StudentScreen)}
             onOpenPresentation={() => setPresentationOpen(true)}
@@ -573,6 +627,7 @@ export function App() {
         {activeScreen === 'map' && (
           <InteractiveRouteMap
             stops={project.stops}
+            totalDays={totalDays}
             onAddStop={(stopData) => {
               const newStop: TripStop = {
                 ...stopData,
@@ -604,6 +659,7 @@ export function App() {
         {activeScreen === 'research' && (
           <ResearchShelfScreen
             cards={project.researchCards}
+            totalDays={totalDays}
             onAddCard={(cardData) => {
               const nextCard: ResearchCard = {
                 ...cardData,
@@ -677,6 +733,7 @@ export function App() {
           <ThreeWeekPlannerScreen
             days={project.days}
             stops={project.stops}
+            classConfig={classConfig}
             onUpdateDay={(dayNumber, patch: Partial<TripDay>) => {
               commitProject({
                 ...project,
@@ -713,7 +770,8 @@ export function App() {
             onCopyAccommodationForward={(fromDay, countDays) => {
               const source = project.days.find((d) => d.dayNumber === fromDay);
               if (!source || !source.accommodation.trim()) return;
-              const maxTargetDay = Math.min(20, fromDay + countDays);
+              const maxNight = Math.max(1, totalDays - 1);
+              const maxTargetDay = Math.min(maxNight, fromDay + countDays);
               commitProject({
                 ...project,
                 days: project.days.map((d) =>
@@ -730,6 +788,7 @@ export function App() {
         {activeScreen === 'budget' && (
           <BudgetLedgerScreen
             project={project}
+            classConfig={classConfig}
             onAddBudgetItem={(itemData) => {
               const newItem: BudgetItem = {
                 ...itemData,
@@ -755,6 +814,7 @@ export function App() {
         {activeScreen === 'dossier' && (
           <PrintDossierScreen
             project={project}
+            classConfig={classConfig}
             onImportProject={(imported) => {
               commitProject(imported);
             }}
@@ -770,13 +830,18 @@ export function App() {
         title="Anleitung: So funktioniert Weltentdecker 6"
         subtitle="Alle 5 Schritte im Überblick"
       >
-        <WelcomeScreen isModalOverlay onStart={() => setHelpModalOpen(false)} />
+        <WelcomeScreen
+          classConfig={classConfig}
+          isModalOverlay
+          onStart={() => setHelpModalOpen(false)}
+        />
       </KitModal>
 
       <PresentationModeModal
         isOpen={presentationOpen}
         onClose={() => setPresentationOpen(false)}
         project={project}
+        classConfig={classConfig}
       />
     </>
   );

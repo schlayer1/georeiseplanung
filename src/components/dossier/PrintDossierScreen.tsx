@@ -18,15 +18,18 @@ import {
 import {
   BUDGET_CATEGORY_META,
   BudgetCategory,
+  ClassTripConfig,
+  DEFAULT_CLASS_CONFIG,
   EMPTY_GEO_PROFILE,
+  formatDurationLabel,
   TRANSPORT_MODE_META,
-  TRIP_CONSTRAINTS,
   TripProject,
 } from '../../types/trip';
 import { KitButton, StatusPill } from '../ui/Primitives';
 
 interface PrintDossierScreenProps {
   project: TripProject;
+  classConfig?: ClassTripConfig;
   onImportProject?: (imported: TripProject) => void;
   onNotify?: (msg: string, tone?: 'teal' | 'amber' | 'danger' | 'blue') => void;
   onOpenPresentation?: () => void;
@@ -34,13 +37,14 @@ interface PrintDossierScreenProps {
 
 export const PrintDossierScreen: React.FC<PrintDossierScreenProps> = ({
   project,
+  classConfig = DEFAULT_CLASS_CONFIG,
   onImportProject,
   onNotify,
   onOpenPresentation,
 }) => {
   const fileRef = useRef<HTMLInputElement | null>(null);
-  const summary = useMemo(() => calculateBudgetSummary(project), [project]);
-  const realism = useMemo(() => evaluateRealism(project), [project]);
+  const summary = useMemo(() => calculateBudgetSummary(project, classConfig), [project, classConfig]);
+  const realism = useMemo(() => evaluateRealism(project, classConfig), [project, classConfig]);
   const sortedStops = useMemo(
     () => [...project.stops].sort((a, b) => a.order - b.order),
     [project.stops]
@@ -144,7 +148,7 @@ export const PrintDossierScreen: React.FC<PrintDossierScreenProps> = ({
                 Heimbürgeschule Kahla · Geografie Klasse {project.className}
               </div>
               <h1 className="text-xl sm:text-2xl font-bold text-hbs-slate-dark font-outfit">
-                {project.tripTitle.trim() || '3-Wochen-Reiseplanung (Entwurf)'}
+                {project.tripTitle.trim() || `${formatDurationLabel(classConfig.totalDays)}-Reiseplanung (Entwurf)`}
               </h1>
               <div className="text-xs text-hbs-slate-muted mt-0.5">
                 Erstellt von: <strong>{project.studentName}</strong>
@@ -178,7 +182,7 @@ export const PrintDossierScreen: React.FC<PrintDossierScreenProps> = ({
               {formatEur(summary.totalSpent)}
             </div>
             <div className="text-[11px] text-hbs-slate-muted">
-              Limit: {formatEur(TRIP_CONSTRAINTS.MAX_BUDGET_EUR)}
+              Limit: {formatEur(classConfig.maxBudgetEur)}
             </div>
           </div>
           <div className="p-3 rounded-xl bg-hbs-bg border border-hbs-blue/15 min-w-0">
@@ -192,7 +196,9 @@ export const PrintDossierScreen: React.FC<PrintDossierScreenProps> = ({
             >
               {formatEur(summary.remaining)}
             </div>
-            <div className="text-[11px] text-hbs-slate-muted">4 Personen · 21 Tage</div>
+            <div className="text-[11px] text-hbs-slate-muted">
+              {classConfig.personCount} Personen · {classConfig.totalDays} Tage
+            </div>
           </div>
           <div className="p-3 rounded-xl bg-hbs-bg border border-hbs-blue/15 min-w-0">
             <div className="font-mono-geist text-[10px] uppercase text-hbs-slate-muted">
@@ -353,10 +359,10 @@ export const PrintDossierScreen: React.FC<PrintDossierScreenProps> = ({
           )}
         </div>
 
-        {/* 3-Wochen-Tagesplan */}
+        {/* Tagesplan */}
         <div className="space-y-2">
           <h3 className="text-sm font-bold uppercase tracking-wider text-hbs-slate-dark border-b border-hbs-blue/15 pb-1">
-            3. 21-Tage-Überblick (3 Wochen)
+            3. {classConfig.totalDays}-Tage-Überblick ({formatDurationLabel(classConfig.totalDays)})
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
             {project.days.map((day) => {
@@ -386,7 +392,7 @@ export const PrintDossierScreen: React.FC<PrintDossierScreenProps> = ({
                       <strong>Weg:</strong> {day.transportNote}
                     </div>
                   )}
-                  {day.dayNumber < 21 && day.accommodation && (
+                  {day.dayNumber < classConfig.totalDays && day.accommodation && (
                     <div className="text-hbs-teal-deep">
                       <strong>Schlafplatz:</strong> {day.accommodation}
                     </div>

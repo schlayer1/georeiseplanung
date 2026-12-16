@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -8,6 +8,7 @@ import {
   MessageSquareText,
   Save,
   Search,
+  SlidersHorizontal,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -17,11 +18,17 @@ import {
   formatEur,
 } from '../../lib/realism';
 import { parseImportedProjectJson } from '../../lib/projectStorage';
-import { TRIP_CONSTRAINTS, TripProject } from '../../types/trip';
+import {
+  ClassTripConfig,
+  formatDurationLabel,
+  TripProject,
+} from '../../types/trip';
 import { KitButton, StatusPill } from '../ui/Primitives';
 
 interface TeacherDashboardScreenProps {
   projects: TripProject[];
+  classConfig: ClassTripConfig;
+  onSaveClassConfig: (config: ClassTripConfig) => Promise<void> | void;
   onImportProjects: (imported: TripProject[]) => void;
   onInspectProject: (project: TripProject) => void;
   onDeleteProject: (studentCode: string) => void;
@@ -30,6 +37,8 @@ interface TeacherDashboardScreenProps {
 
 export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
   projects,
+  classConfig,
+  onSaveClassConfig,
   onImportProjects,
   onInspectProject,
   onDeleteProject,
@@ -41,6 +50,31 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
   const [editingFeedbackCode, setEditingFeedbackCode] = useState<string | null>(null);
   const [feedbackDraft, setFeedbackDraft] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Class Config Editor State
+  const [budgetDraft, setBudgetDraft] = useState(String(classConfig.maxBudgetEur));
+  const [daysDraft, setDaysDraft] = useState(String(classConfig.totalDays));
+  const [personsDraft, setPersonsDraft] = useState(String(classConfig.personCount));
+  const [savingConfig, setSavingConfig] = useState(false);
+
+  useEffect(() => {
+    setBudgetDraft(String(classConfig.maxBudgetEur));
+    setDaysDraft(String(classConfig.totalDays));
+    setPersonsDraft(String(classConfig.personCount));
+  }, [classConfig.maxBudgetEur, classConfig.totalDays, classConfig.personCount]);
+
+  const handleConfigSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const maxBudgetEur = Math.max(100, Math.min(250000, Math.round(Number(budgetDraft) || 15000)));
+    const totalDays = Math.max(1, Math.min(60, Math.round(Number(daysDraft) || 21)));
+    const personCount = Math.max(1, Math.min(20, Math.round(Number(personsDraft) || 4)));
+    setSavingConfig(true);
+    try {
+      await onSaveClassConfig({ maxBudgetEur, totalDays, personCount });
+    } finally {
+      setSavingConfig(false);
+    }
+  };
 
   const filtered = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -85,6 +119,8 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
+  const parsedDaysPreview = Math.max(1, Math.min(60, Math.round(Number(daysDraft) || 21)));
+
   return (
     <div className="space-y-5">
       <div className="hbs-card p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -94,11 +130,10 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
           </div>
           <div>
             <h2 className="text-lg sm:text-xl font-bold text-hbs-slate-dark">
-              Lehrkraft-Dashboard · Kürzel & Abgaben Klasse 6
+              Lehrkraft-Dashboard · Vorgaben, Kürzel & Abgaben
             </h2>
             <p className="text-xs sm:text-sm text-hbs-slate-muted">
-              Schüler-Kürzel nachschlagen, Rückmeldungen direkt in die App schreiben oder Dossiers
-              sichten.
+              Stelle Budget & Reisedauer für die Klasse ein, gib Feedback oder prüfe fertige Dossiers.
             </p>
           </div>
         </div>
@@ -122,6 +157,109 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
           </KitButton>
         </div>
       </div>
+
+      {/* Klassen-Vorgaben (Budget & Reisedauer) */}
+      <form onSubmit={handleConfigSubmit} className="hbs-card p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <SlidersHorizontal className="w-5 h-5 text-hbs-blue" />
+            <div>
+              <h3 className="text-base font-bold text-hbs-slate-dark">
+                Klassen-Vorgaben vor dem Planungsstart festlegen
+              </h3>
+              <p className="text-xs text-hbs-slate-muted">
+                Aktuell aktiv:{' '}
+                <strong>{formatEur(classConfig.maxBudgetEur)}</strong> ·{' '}
+                <strong>{formatDurationLabel(classConfig.totalDays)}</strong> ·{' '}
+                <strong>{classConfig.personCount} Personen</strong>
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              { label: 'Standard (15.000 € · 21 T.)', budget: '15000', days: '21', persons: '4' },
+              { label: '2 Wochen (9.500 € · 14 T.)', budget: '9500', days: '14', persons: '4' },
+              { label: '1 Woche (4.500 € · 7 T.)', budget: '4500', days: '7', persons: '4' },
+            ].map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => {
+                  setBudgetDraft(preset.budget);
+                  setDaysDraft(preset.days);
+                  setPersonsDraft(preset.persons);
+                }}
+                className="min-h-[34px] px-2.5 rounded-full bg-hbs-blue-soft text-hbs-blue-dark text-xs font-semibold hover:bg-hbs-blue/15 cursor-pointer"
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+          <div>
+            <label
+              htmlFor="teacher-config-budget"
+              className="block text-xs font-semibold text-hbs-slate-dark mb-1"
+            >
+              Budget-Limit (€)
+            </label>
+            <input
+              id="teacher-config-budget"
+              type="number"
+              min={100}
+              max={250000}
+              step={100}
+              value={budgetDraft}
+              onChange={(e) => setBudgetDraft(e.target.value)}
+              className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-mono font-bold"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="teacher-config-days"
+              className="block text-xs font-semibold text-hbs-slate-dark mb-1"
+            >
+              Reisedauer in Tagen ({formatDurationLabel(parsedDaysPreview)})
+            </label>
+            <input
+              id="teacher-config-days"
+              type="number"
+              min={1}
+              max={60}
+              value={daysDraft}
+              onChange={(e) => setDaysDraft(e.target.value)}
+              className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-mono font-bold"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="teacher-config-persons"
+              className="block text-xs font-semibold text-hbs-slate-dark mb-1"
+            >
+              Personenanzahl
+            </label>
+            <input
+              id="teacher-config-persons"
+              type="number"
+              min={1}
+              max={20}
+              value={personsDraft}
+              onChange={(e) => setPersonsDraft(e.target.value)}
+              className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-mono font-bold"
+            />
+          </div>
+
+          <KitButton type="submit" variant="teal" disabled={savingConfig} className="w-full">
+            <Save className="w-4 h-4" />
+            <span>{savingConfig ? 'Speichert…' : 'Vorgaben speichern'}</span>
+          </KitButton>
+        </div>
+      </form>
 
       {uploadNotice && (
         <div className="hbs-subcard p-3.5 text-xs sm:text-sm font-semibold text-hbs-teal-deep">
@@ -155,8 +293,8 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
           {filtered.map((proj) => {
-            const summary = calculateBudgetSummary(proj);
-            const realism = evaluateRealism(proj);
+            const summary = calculateBudgetSummary(proj, classConfig);
+            const realism = evaluateRealism(proj, classConfig);
             const plannedDays = proj.days.filter(
               (d) => d.activities.length > 0 || d.accommodation.trim()
             ).length;
@@ -223,7 +361,7 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
                       <div className="text-hbs-slate-muted">Budget</div>
                       <div
                         className={`font-mono-geist font-bold ${
-                          summary.totalSpent > TRIP_CONSTRAINTS.MAX_BUDGET_EUR
+                          summary.totalSpent > classConfig.maxBudgetEur
                             ? 'text-rose-600'
                             : 'text-hbs-slate-dark'
                         }`}
@@ -234,7 +372,7 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({
                     <div>
                       <div className="text-hbs-slate-muted">Tage geplant</div>
                       <div className="font-mono-geist font-bold text-hbs-slate-dark">
-                        {plannedDays} / 21
+                        {plannedDays} / {classConfig.totalDays}
                       </div>
                     </div>
                   </div>

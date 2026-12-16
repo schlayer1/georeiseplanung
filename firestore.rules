@@ -10,7 +10,7 @@ service cloud.firestore {
     // Shared Firebase project: "digitalerunterricht"
     // Served apps:
     //   1. "grundgesetzmappe" (collections: settings, submissions)
-    //   2. "Reiseplanungsapp Geo" (collection: georeiseplanung_trips)
+    //   2. "Reiseplanungsapp Geo" (collections: georeiseplanung_settings, georeiseplanung_trips)
     //
     // Auth model:
     //   All clients (students and teacher) authenticate via Firebase
@@ -55,6 +55,14 @@ service cloud.firestore {
     //   - createdAt: string (optional, 1..64 chars, immutable once set)
     //   - lastUpdated: string (required, 1..64 chars)
     //
+    // Collection: georeiseplanung_settings (Reiseplanungsapp Geo)
+    // Document ID: classConfig (only 'classConfig' is writable)
+    // Fields:
+    //   - maxBudgetEur: number (required, 100..250000) - Class budget limit in EUR
+    //   - totalDays: int (required, 1..60) - Trip duration in days
+    //   - personCount: int (required, 1..20) - Group size (traveling persons)
+    //   - updatedAt: string (optional, 0..64 chars) - ISO timestamp of last update
+    //
     // Collection: georeiseplanung_trips (Reiseplanungsapp Geo)
     // Document ID: {studentCode} matching ^[A-Z0-9_-]{2,24}$
     // Fields:
@@ -74,7 +82,7 @@ service cloud.firestore {
     //   - teacherFeedback: string (optional, 0..2000 chars)
     //   - teacherFeedbackAt: string (optional, 0..64 chars)
     //   - stops: list (required, <= 40 items)
-    //   - days: list (required, <= 21 items)
+    //   - days: list (required, <= 60 items)
     //   - budgetItems: list (required, <= 200 items)
     //   - researchCards: list (required, <= 150 items)
     //   - ownerUid: string (optional, 0..128 chars)
@@ -155,6 +163,21 @@ service cloud.firestore {
         data.globalUnlockIndex >= 0 &&
         data.globalUnlockIndex <= 20 &&
         isValidOptionalString('updatedAt', 1, 64);
+    }
+
+    function isValidGeoClassConfig(data) {
+      return hasOnlyAllowedFields(['maxBudgetEur', 'totalDays', 'personCount', 'updatedAt']) &&
+        hasRequiredFields(['maxBudgetEur', 'totalDays', 'personCount']) &&
+        data.maxBudgetEur is number &&
+        data.maxBudgetEur >= 100 &&
+        data.maxBudgetEur <= 250000 &&
+        data.totalDays is int &&
+        data.totalDays >= 1 &&
+        data.totalDays <= 60 &&
+        data.personCount is int &&
+        data.personCount >= 1 &&
+        data.personCount <= 20 &&
+        isValidOptionalString('updatedAt', 0, 64);
     }
 
     function isValidSubmission(data, studentCode) {
@@ -296,7 +319,7 @@ service cloud.firestore {
         isValidOptionalString('teacherFeedback', 0, 2000) &&
         isValidOptionalString('teacherFeedbackAt', 0, 64) &&
         isValidList(data.stops, 40) &&
-        isValidList(data.days, 21) &&
+        isValidList(data.days, 60) &&
         isValidList(data.budgetItems, 200) &&
         isValidList(data.researchCards, 150) &&
         isValidOptionalString('ownerUid', 0, 128) &&
@@ -339,6 +362,14 @@ service cloud.firestore {
         immutableSubmissionFieldsPreserved();
       allow delete: if isAuthenticated() &&
         isValidStudentCodeId(studentCode);
+    }
+
+    match /georeiseplanung_settings/{settingId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAuthenticated() &&
+        settingId == 'classConfig' &&
+        isValidGeoClassConfig(request.resource.data);
+      allow delete: if false;
     }
 
     match /georeiseplanung_trips/{studentCode} {

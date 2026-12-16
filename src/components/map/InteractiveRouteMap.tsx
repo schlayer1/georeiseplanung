@@ -18,6 +18,7 @@ import { KitButton } from '../ui/Primitives';
 
 interface InteractiveRouteMapProps {
   stops: TripStop[];
+  totalDays?: number;
   onAddStop: (stop: Omit<TripStop, 'id' | 'order'>) => void;
   onRemoveStop: (stopId: string) => void;
   onUpdateStop: (stopId: string, patch: Partial<TripStop>) => void;
@@ -46,6 +47,7 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
 
 export const InteractiveRouteMap: React.FC<InteractiveRouteMapProps> = ({
   stops,
+  totalDays = 21,
   onAddStop,
   onRemoveStop,
   onUpdateStop,
@@ -74,13 +76,13 @@ export const InteractiveRouteMap: React.FC<InteractiveRouteMapProps> = ({
     setTransportFromPrev(stops.length === 0 ? 'start' : 'train');
     if (stops.length > 0) {
       const last = stops[stops.length - 1];
-      setArrivalDay(Math.min(21, last.departureDay));
-      setDepartureDay(Math.min(21, Math.max(last.departureDay, last.departureDay + 3)));
+      setArrivalDay(Math.min(totalDays, last.departureDay));
+      setDepartureDay(Math.min(totalDays, Math.max(last.departureDay, last.departureDay + 3)));
     } else {
       setArrivalDay(1);
       setDepartureDay(1);
     }
-  }, [stops.length]);
+  }, [stops.length, totalDays]);
 
   // Initialize Leaflet map once
   useEffect(() => {
@@ -245,8 +247,8 @@ export const InteractiveRouteMap: React.FC<InteractiveRouteMapProps> = ({
       country: finalCountry,
       lat: selectedCandidate.lat,
       lng: selectedCandidate.lng,
-      arrivalDay: Math.max(1, Math.min(21, arrivalDay)),
-      departureDay: Math.max(arrivalDay, Math.min(21, departureDay)),
+      arrivalDay: Math.max(1, Math.min(totalDays, arrivalDay)),
+      departureDay: Math.max(arrivalDay, Math.min(totalDays, departureDay)),
       transportFromPrev,
       transportNote: transportNote.trim(),
       stayName: stayName.trim(),
@@ -431,7 +433,7 @@ export const InteractiveRouteMap: React.FC<InteractiveRouteMapProps> = ({
                   <input
                     type="number"
                     min={1}
-                    max={21}
+                    max={totalDays}
                     value={arrivalDay}
                     onChange={(e) => setArrivalDay(Number(e.target.value))}
                     className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-mono"
@@ -444,7 +446,7 @@ export const InteractiveRouteMap: React.FC<InteractiveRouteMapProps> = ({
                   <input
                     type="number"
                     min={1}
-                    max={21}
+                    max={totalDays}
                     value={departureDay}
                     onChange={(e) => setDepartureDay(Number(e.target.value))}
                     className="w-full min-h-[44px] px-3 rounded-xl border border-hbs-slate-border bg-white text-sm font-mono"
@@ -488,7 +490,7 @@ export const InteractiveRouteMap: React.FC<InteractiveRouteMapProps> = ({
                 <br />
                 2. Suche danach euer <strong>Reiseziel</strong> und wähle das Verkehrsmittel dorthin.
                 <br />
-                3. Vergiss am Ende nicht die <strong>Rückkehr zum Startort</strong> bis Tag 21!
+                3. Vergiss am Ende nicht die <strong>Rückkehr zum Startort</strong> bis Tag {totalDays}!
               </p>
               {stops.length === 0 && (
                 <KitButton
@@ -524,7 +526,7 @@ export const InteractiveRouteMap: React.FC<InteractiveRouteMapProps> = ({
               <h3 className="text-sm font-bold text-hbs-slate-dark">
                 Eure Etappen ({sortedStops.length})
               </h3>
-              <span className="font-mono-geist text-[11px] text-hbs-slate-muted">TAG 1–21</span>
+              <span className="font-mono-geist text-[11px] text-hbs-slate-muted">TAG 1–{totalDays}</span>
             </div>
 
             {sortedStops.length === 0 ? (
